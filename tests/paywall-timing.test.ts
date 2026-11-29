@@ -1,25 +1,47 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  bucketKey,
+  buildBucketDefs,
+  bucketKeyFor,
   buildUserOutcomes,
+  DEFAULT_BUCKET_BOUNDARIES_SECONDS,
   latestSubscriptionByUser,
   summarizeBuckets,
   trialCancelled,
   type UserOutcome,
 } from "../src/services/paywall-timing";
 
-describe("bucketKey", () => {
-  it("buckets seconds since first start", () => {
-    assert.equal(bucketKey(null), "none");
-    assert.equal(bucketKey(0), "lt1m");
-    assert.equal(bucketKey(59), "lt1m");
-    assert.equal(bucketKey(60), "m1_5");
-    assert.equal(bucketKey(299), "m1_5");
-    assert.equal(bucketKey(300), "m5_15");
-    assert.equal(bucketKey(3599), "m15_60");
-    assert.equal(bucketKey(3600), "gt60m");
-    assert.equal(bucketKey(99999), "gt60m");
+describe("buildBucketDefs / bucketKeyFor", () => {
+  const defaultBuckets = buildBucketDefs(DEFAULT_BUCKET_BOUNDARIES_SECONDS);
+
+  it("buckets seconds against the default boundaries", () => {
+    assert.equal(bucketKeyFor(defaultBuckets, null), "none");
+    assert.equal(bucketKeyFor(defaultBuckets, 0), "b0");
+    assert.equal(bucketKeyFor(defaultBuckets, 59), "b0");
+    assert.equal(bucketKeyFor(defaultBuckets, 60), "b1");
+    assert.equal(bucketKeyFor(defaultBuckets, 299), "b1");
+    assert.equal(bucketKeyFor(defaultBuckets, 300), "b2");
+    assert.equal(bucketKeyFor(defaultBuckets, 3599), "b3");
+    assert.equal(bucketKeyFor(defaultBuckets, 3600), "b4");
+    assert.equal(bucketKeyFor(defaultBuckets, 99999), "b4");
+  });
+
+  it("builds human-readable labels from arbitrary boundaries", () => {
+    const buckets = buildBucketDefs([120, 600]);
+
+    assert.deepEqual(
+      buckets.map((b) => b.label),
+      ["under 2m", "2m–10m", "over 10m"],
+    );
+  });
+
+  it("sorts and dedupes unsorted/duplicate boundaries", () => {
+    const buckets = buildBucketDefs([600, 120, 120]);
+
+    assert.deepEqual(
+      buckets.map((b) => b.maxSeconds),
+      [120, 600, null],
+    );
   });
 });
 
@@ -143,18 +165,84 @@ describe("summarizeBuckets", () => {
   ];
 
   it("aggregates per bucket with conversion and cancel rates", () => {
-    const rows = summarizeBuckets(outcomes, now);
+    const rows = summarizeBuckets(buildBucketDefs(DEFAULT_BUCKET_BOUNDARIES_SECONDS), outcomes, now);
     const byKey = new Map(rows.map((r) => [r.key, r]));
 
-    assert.equal(byKey.get("lt1m")?.users, 2);
-    assert.equal(byKey.get("lt1m")?.subscribed, 1);
-    assert.equal(byKey.get("lt1m")?.conversionRate, 0.5);
-    assert.equal(byKey.get("lt1m")?.trialsStarted, 1);
-    assert.equal(byKey.get("lt1m")?.cancelled, 0);
-    assert.equal(byKey.get("m1_5")?.users, 1);
-    assert.equal(byKey.get("m1_5")?.cancelled, 1);
-    assert.equal(byKey.get("m1_5")?.cancelRate, 1);
-    assert.ok(!byKey.has("m5_15"));
+    assert.equal(byKey.get("b0")?.users, 2);
+    assert.equal(byKey.get("b0")?.subscribed, 1);
+    assert.equal(byKey.get("b0")?.conversionRate, 0.5);
+    assert.equal(byKey.get("b0")?.trialsStarted, 1);
+    assert.equal(byKey.get("b0")?.cancelled, 0);
+    assert.equal(byKey.get("b1")?.users, 1);
+    assert.equal(byKey.get("b1")?.cancelled, 1);
+    assert.equal(byKey.get("b1")?.cancelRate, 1);
+    assert.ok(!byKey.has("b2"));
+  });
+
+  it("splits conversions into direct subs vs trial conversions, and adjusts for cancelled trials", () => {
+    const mixedOutcomes: UserOutcome[] = [
+      { distinctId: "a", secondsToPaywall: 10, trialStarted: true, converted: true, trialStartAt: old, subscription: null },
+      { distinctId: "b", secondsToPaywall: 20, trialStarted: false, converted: true, trialStartAt: null, subscription: null },
+      { distinctId: "c", secondsToPaywall: 30, trialStarted: false, converted: false, trialStartAt: null, subscription: null },
+      { distinctId: "d", secondsToPaywall: 90, trialStarted: true, converted: false, trialStartAt: old, subscription: null },
+    ];
+
+    const rows = summarizeBuckets(buildBucketDefs(DEFAULT_BUCKET_BOUNDARIES_SECONDS), mixedOutcomes, now);
+    const byKey = new Map(rows.map((r) => [r.key, r]));
+
+    const underAMinute = byKey.get("b0")!;
+
+    assert.equal(underAMinute.users, 3);
+    assert.equal(underAMinute.subscribed, 2);
+    assert.equal(underAMinute.directSubs, 1);
+    assert.equal(underAMinute.trialConversions, 1);
+    assert.equal(underAMinute.cancelled, 0);
+    assert.equal(underAMinute.adjustedConversionRate, 2 / 3);
+
+    const oneToFiveMinutes = byKey.get("b1")!;
+
+    assert.equal(oneToFiveMinutes.users, 1);
+    assert.equal(oneToFiveMinutes.subscribed, 0);
+    assert.equal(oneToFiveMinutes.cancelled, 1);
+    assert.equal(oneToFiveMinutes.adjustedConversionRate, 0);
+  });
+
+  it("computes adjusted conversion as (trials − cancelled + direct subs) / users, never negative", () => {
+    const outcomesWithMoreCancellationsThanConversions: UserOutcome[] = [
+      { distinctId: "a", secondsToPaywall: 10, trialStarted: true, converted: true, trialStartAt: old, subscription: null },
+      { distinctId: "b", secondsToPaywall: 10, trialStarted: true, converted: false, trialStartAt: old, subscription: null },
+      { distinctId: "c", secondsToPaywall: 10, trialStarted: true, converted: false, trialStartAt: old, subscription: null },
+      { distinctId: "d", secondsToPaywall: 10, trialStarted: true, converted: false, trialStartAt: old, subscription: null },
+      { distinctId: "e", secondsToPaywall: 10, trialStarted: false, converted: false, trialStartAt: null, subscription: null },
+    ];
+
+    const rows = summarizeBuckets(buildBucketDefs(DEFAULT_BUCKET_BOUNDARIES_SECONDS), outcomesWithMoreCancellationsThanConversions, now);
+    const row = rows.find((r) => r.key === "b0")!;
+
+    assert.equal(row.users, 5);
+    assert.equal(row.trialsStarted, 4);
+    assert.equal(row.directSubs, 0);
+    assert.equal(row.cancelled, 3);
+    assert.equal(row.conversionRate, (4 + 0) / 5);
+    assert.equal(row.adjustedConversionRate, (4 - 3 + 0) / 5);
+  });
+
+  it("computes total conversion as (trials + direct subs) / users, regardless of whether the trials have paid yet", () => {
+    const outcomesWithPendingTrials: UserOutcome[] = [
+      { distinctId: "a", secondsToPaywall: 10, trialStarted: true, converted: false, trialStartAt: now, subscription: null },
+      { distinctId: "b", secondsToPaywall: 10, trialStarted: true, converted: false, trialStartAt: now, subscription: null },
+      { distinctId: "c", secondsToPaywall: 10, trialStarted: false, converted: true, trialStartAt: null, subscription: null },
+      { distinctId: "d", secondsToPaywall: 10, trialStarted: false, converted: false, trialStartAt: null, subscription: null },
+    ];
+
+    const rows = summarizeBuckets(buildBucketDefs(DEFAULT_BUCKET_BOUNDARIES_SECONDS), outcomesWithPendingTrials, now);
+    const row = rows.find((r) => r.key === "b0")!;
+
+    assert.equal(row.users, 4);
+    assert.equal(row.trialsStarted, 2);
+    assert.equal(row.directSubs, 1);
+    assert.equal(row.subscribed, 1);
+    assert.equal(row.conversionRate, (2 + 1) / 4);
   });
 });
 

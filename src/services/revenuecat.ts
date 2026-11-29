@@ -64,6 +64,7 @@ interface RevenueCatEventBody {
   commission_percentage: number | null;
   renewal_number?: number;
   is_trial_conversion?: boolean;
+  is_family_share?: boolean;
   transaction_id: string;
 }
 
@@ -88,6 +89,7 @@ interface RevenueCatSubscriptionRaw {
   gives_access: boolean;
   auto_renewal_status: string | null;
   status: string;
+  ownership: string;
   store: string;
   environment: string;
 }
@@ -237,6 +239,11 @@ export async function syncRevenueCatTransactions(
       listCustomerSubscriptions(apiKey, projectId, customerId),
     ]);
 
+    const revenueEvents = events.filter((e) => REVENUE_EVENT_TYPES.has(e.type));
+    const isFamilyShared =
+      revenueEvents.some((e) => e.body.is_family_share === true) ||
+      subscriptions.some((s) => s.ownership === "family_shared");
+
     const customerDims = { bundleId, customerId };
     const firstSeenMs = customer.first_seen_at ?? customerDetail.first_seen_at ?? null;
     const customerFields = {
@@ -245,6 +252,7 @@ export async function syncRevenueCatTransactions(
       appVersion: customer.last_seen_app_version,
       country: customer.last_seen_country,
       firstSeenAt: firstSeenMs != null ? new Date(firstSeenMs < 1e11 ? firstSeenMs * 1000 : firstSeenMs) : null,
+      isFamilyShared,
       attributes,
       appleAttribution: ((customerDetail.apple_attribution ?? customer.apple_attribution) as Prisma.InputJsonValue | undefined) ?? Prisma.DbNull,
       syncedAt: new Date(),
@@ -255,8 +263,6 @@ export async function syncRevenueCatTransactions(
       create: { ...customerDims, ...customerFields },
       update: customerFields,
     });
-
-    const revenueEvents = events.filter((e) => REVENUE_EVENT_TYPES.has(e.type));
 
     await Promise.all(
       revenueEvents.map((e) => {
@@ -303,6 +309,7 @@ export async function syncRevenueCatTransactions(
           store: s.store,
           environment: s.environment,
           status: s.status,
+          ownership: s.ownership,
           autoRenewalStatus: s.auto_renewal_status,
           givesAccess: s.gives_access,
           startsAt: toDateIso(s.starts_at),
