@@ -10,6 +10,7 @@ import {
   type MilestoneDefinition,
   type MilestoneVariant,
 } from "../../../services/posthog-milestones";
+import { loadAudience, parseAudienceFilters, resolveDateRange } from "../../../services/posthog-audience";
 import {
   appNotFoundWithListApps,
   getSettingsWithBundleId,
@@ -102,6 +103,111 @@ export function registerPostHogTools(server: McpServer, userId: string) {
         entityType: "app",
         entityId: args?.bundleId,
       }),
+    },
+  );
+
+  // @ts-ignore
+  server.registerTool(
+    "get_product_engagement",
+    {
+      description:
+        "Get PostHog engagement milestone completions for ALL users of an app in a date range — not scoped to " +
+        "one Apple Search Ads campaign like get_ads_campaign_milestones. Optionally narrow to one country, " +
+        "platform, or app version. Define milestones first with set_posthog_milestones. Requires RevenueCat and " +
+        "PostHog both connected. Family-shared subscribers (Family Sharing recipients, not the purchaser) are " +
+        "always excluded.",
+      inputSchema: {
+        bundleId: z
+          .string()
+          .optional()
+          .describe("App bundle ID (e.g. 'com.example.myapp'). Uses the user's default app if omitted."),
+        ...rangeSchema,
+        country: z.string().optional().describe("Only count users whose RevenueCat country matches, e.g. 'DE'."),
+        platform: z.string().optional().describe("Only count users on this platform, e.g. 'ios' or 'android'."),
+        appVersion: z.string().optional().describe("Only count users on this exact app version string."),
+      },
+    },
+    async ({ bundleId, days, period, startDate, endDate, country, platform, appVersion }) => {
+      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+
+      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
+
+      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
+
+      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+
+      const settings = await prisma.teamSettings.findUnique({ where: { teamId: app.teamId! } });
+
+      if (!settings?.posthogConnectedAt || !settings.posthogHost || !settings.posthogApiKey || !settings.posthogProjectId) {
+        return unavailable("no-posthog");
+      }
+
+      if (!app.revenueCatConnectedAt) return unavailable("no-revenuecat");
+
+      const milestoneDefs = (app.postHogMilestones as MilestoneDefinition[] | null) ?? [];
+
+      const range = resolveDateRange(
+        { days: days != null ? String(days) : undefined, period, startDate, endDate },
+        new Date(),
+      );
+
+      if ("error" in range) return textResult(range.error);
+
+      const { distinctIds, filterOptions, capped, excludedFamilyShared } = await loadAudience(
+        app.bundleId,
+        range.since,
+        range.until,
+        parseAudienceFilters({ country, platform, appVersion }),
+      );
+
+      if (milestoneDefs.length === 0) {
+        return jsonResult({
+          available: true,
+          reason: "no-milestones",
+          totalUsers: 0,
+          filterOptions,
+          milestones: [],
+          variants: [],
+          capped,
+          excludedFamilyShared,
+        });
+      }
+
+      if (distinctIds.length === 0) {
+        return jsonResult({
+          available: true,
+          totalUsers: 0,
+          filterOptions,
+          milestones: milestoneDefs.map((m) => ({ ...m, completed: 0 })),
+          variants: [],
+          capped,
+          excludedFamilyShared,
+        });
+      }
+
+      const apiKey = decryptNullable(settings.posthogApiKey);
+
+      if (!apiKey) return textResult("PostHog API key unavailable");
+
+      const variantDefs = (app.postHogMilestoneVariants as MilestoneVariant[] | null) ?? [];
+      const { milestones, variants } = await computeMilestoneCompletions(
+        settings.posthogHost,
+        apiKey,
+        settings.posthogProjectId,
+        distinctIds,
+        milestoneDefs,
+        variantDefs,
+      );
+
+      return jsonResult({
+        available: true,
+        totalUsers: distinctIds.length,
+        filterOptions,
+        milestones,
+        variants,
+        capped,
+        excludedFamilyShared,
+      });
     },
   );
 
