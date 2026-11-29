@@ -716,6 +716,20 @@ model RevenueCatSubscription {
   @@index([bundleId, customerId])
 }
 
+model PaywallTimingAnalysis {
+  id                      String   @id @default(cuid())
+  bundleId                String
+  name                    String
+  anchorEvent             String
+  paywallSource           String?
+  bucketBoundariesSeconds Json
+  sortOrder               Int      @default(0)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  @@index([bundleId, sortOrder])
+}
+
 // A subscriber who turned off auto-renew during their free trial. Apple still
 // counts them as an "active" trial (they keep access) until the trial's
 // natural end date, so they'd otherwise be counted as a likely conversion in
