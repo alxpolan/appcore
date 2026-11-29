@@ -26,6 +26,7 @@ import { googleAdsRouter, googleAdsOAuthCallbackRouter } from "./api/google-ads"
 import { activityRouter } from "./api/activity";
 import { revenueCatRouter } from "./api/revenuecat";
 import { postHogRouter } from "./api/posthog";
+import "./api/paywall-timing-analyses";
 import { screenshotLocalCaptureRouter } from "./api/screenshot-local-capture";
 import { requireAuth, loadTeamRole, requireWriteRole, demoGuard } from "./auth";
 import { mcpAuth, createMcpHandler } from "./mcp";
