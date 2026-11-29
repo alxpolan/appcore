@@ -688,6 +688,7 @@ model RevenueCatCustomer {
   appVersion      String?
   country         String?
   firstSeenAt     DateTime?
+  isFamilyShared  Boolean  @default(false)
   attributes      Json?
   appleAttribution Json?
   syncedAt        DateTime @default(now())
@@ -705,6 +706,7 @@ model RevenueCatSubscription {
   store                 String
   environment           String
   status                String
+  ownership             String
   autoRenewalStatus     String?
   givesAccess           Boolean   @default(false)
   startsAt              DateTime?
