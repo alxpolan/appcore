@@ -1,13 +1,14 @@
 import { useCallback, useRef, useState } from "react";
-import { ChevronDown, Globe, Smartphone, Tag, type LucideIcon } from "lucide-react";
-import { useApi, getActiveBundleId } from "../../hooks/useApi";
+import { ChevronDown, Globe, Plus, Smartphone, Tag, type LucideIcon } from "lucide-react";
+import { apiPost, useApi, getActiveBundleId } from "../../hooks/useApi";
 import { useClickOutside } from "../../hooks/useClickOutside";
-import SectionCard from "../settings/SectionCard";
-import { TD, TH, borderDefault, inputCls, pageTitle, textMuted, textPrimary, textSecondary } from "../../styles";
-import { countryName, fmtNumber, fmtPct } from "../../utils/formatters";
+import { btnPrimSm, btnSecSm, borderDefault, inputCls, pageTitle, textMuted, textPrimary, textSecondary } from "../../styles";
+import { countryName, fmtNumber } from "../../utils/formatters";
 import { type RangeKey, RANGE_OPTIONS, rangeLabel, rangeToParams } from "../../utils/analyticsRange";
+import { formatBoundariesInput, parseBoundariesInput } from "../../utils/paywallTimingBuckets";
 import AppleAdsMilestoneRows from "./AppleAdsMilestoneRows";
-import type { AudienceFilterOption, AudienceFilterOptions, ProductEngagementResponse } from "../../types";
+import PaywallTimingAnalysisCard from "./PaywallTimingAnalysisCard";
+import type { AudienceFilterOption, PaywallTimingAnalysis, ProductEngagementResponse } from "../../types";
 
 const UNKNOWN_FILTER_VALUE = "__unknown";
 
@@ -126,43 +127,15 @@ function FilterSelect({
   );
 }
 
-interface TimingBucketRow {
-  key: string;
-  label: string;
-  maxSeconds: number | null;
-  users: number;
-  subscribed: number;
-  trialsStarted: number;
-  cancelled: number;
-  conversionRate: number | null;
-  cancelRate: number | null;
-}
-
-interface TimingResponse {
-  ok: boolean;
-  buckets: TimingBucketRow[];
-  totalUsers: number;
-  excludedNoAnchor: number;
-  excludedNoActivity: number;
-  capped: boolean;
-  maturityDays: number;
-  anchorEvent: string;
-  filterOptions?: AudienceFilterOptions;
-}
-
 interface Props {
   addToast: (msg: string, type: "success" | "error" | "info") => void;
 }
 
 export default function InAppOptimization({ addToast }: Props) {
-  void addToast;
-
   const bundleId = getActiveBundleId() ?? "";
   const [range, setRange] = useState<RangeKey>("30d");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
-  const [anchorEvent, setAnchorEvent] = useState("$first_event");
-  const [anchorDraft, setAnchorDraft] = useState("$first_event");
 
   const [country, setCountry] = useState("");
   const [platform, setPlatform] = useState("");
@@ -173,14 +146,8 @@ export default function InAppOptimization({ addToast }: Props) {
     (appVersion ? `&appVersion=${encodeURIComponent(appVersion)}` : "");
   const filterDeps = [country, platform, appVersion];
 
-  const query = `${rangeToParams(range, customStart, customEnd)}&anchorEvent=${encodeURIComponent(anchorEvent)}${audienceFilterQuery}`;
-
-  const { data, loading, error } = useApi<TimingResponse>(
-    `/posthog/paywall-timing?bundleId=${encodeURIComponent(bundleId)}${query}`,
-    [bundleId, range, customStart, customEnd, anchorEvent, ...filterDeps],
-  );
-
   const rangeQuery = rangeToParams(range, customStart, customEnd);
+
   const {
     data: engagementData,
     loading: engagementLoading,
@@ -190,10 +157,73 @@ export default function InAppOptimization({ addToast }: Props) {
     [bundleId, range, customStart, customEnd, ...filterDeps],
   );
 
-  const filterOptions = data?.filterOptions ?? engagementData?.filterOptions;
+  const filterOptions = engagementData?.filterOptions;
 
-  const hasRows = !!data && data.buckets.some((b) => b.users > 0);
-  const applyAnchor = () => setAnchorEvent(anchorDraft.trim() || "$first_event");
+  const {
+    data: analysesData,
+    loading: analysesLoading,
+    error: analysesError,
+  } = useApi<{ analyses: PaywallTimingAnalysis[] }>(
+    `/posthog/paywall-timing-analyses?bundleId=${encodeURIComponent(bundleId)}`,
+    [bundleId],
+  );
+
+  const [analyses, setAnalyses] = useState<PaywallTimingAnalysis[] | null>(null);
+  const effectiveAnalyses = analyses ?? analysesData?.analyses ?? null;
+
+  const [showNewForm, setShowNewForm] = useState(false);
+  const [newName, setNewName] = useState("Time to paywall vs conversion");
+  const [newAnchorEvent, setNewAnchorEvent] = useState("$first_event");
+  const [newPaywallSource, setNewPaywallSource] = useState("");
+  const [newBoundaries, setNewBoundaries] = useState("1m, 5m, 15m, 1h");
+  const [creating, setCreating] = useState(false);
+
+  const createAnalysis = async () => {
+    const boundaries = parseBoundariesInput(newBoundaries);
+
+    if (!newName.trim()) {
+      addToast("Name is required", "error");
+
+      return;
+    }
+
+    if (!boundaries) {
+      addToast("Times must be a comma-separated list like 1m, 5m, 15m, 1h", "error");
+
+      return;
+    }
+
+    setCreating(true);
+
+    try {
+      const { analysis } = await apiPost<{ analysis: PaywallTimingAnalysis }>("/posthog/paywall-timing-analyses", {
+        bundleId,
+        name: newName.trim(),
+        anchorEvent: newAnchorEvent.trim() || "$first_event",
+        paywallSource: newPaywallSource.trim() || null,
+        bucketBoundariesSeconds: boundaries,
+      });
+
+      setAnalyses([...(effectiveAnalyses ?? []), analysis]);
+      setShowNewForm(false);
+      setNewName("Time to paywall vs conversion");
+      setNewAnchorEvent("$first_event");
+      setNewPaywallSource("");
+      setNewBoundaries("1m, 5m, 15m, 1h");
+    } catch (err: any) {
+      addToast(err.message ?? "Failed to create analysis", "error");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleAnalysisUpdated = (updated: PaywallTimingAnalysis) => {
+    setAnalyses((effectiveAnalyses ?? []).map((a) => (a.id === updated.id ? updated : a)));
+  };
+
+  const handleAnalysisDeleted = (id: string) => {
+    setAnalyses((effectiveAnalyses ?? []).filter((a) => a.id !== id));
+  };
 
   if (!bundleId) {
     return (
@@ -241,22 +271,6 @@ export default function InAppOptimization({ addToast }: Props) {
             />
           </div>
         )}
-        <div className="flex items-center gap-1.5 ml-auto">
-          <span className={`text-[12px] ${textMuted}`}>Anchor event</span>
-          <input
-            type="text"
-            value={anchorDraft}
-            onChange={(e) => setAnchorDraft(e.target.value)}
-            onBlur={applyAnchor}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") applyAnchor();
-            }}
-            placeholder="$first_event"
-            spellCheck={false}
-            className={`${inputCls} h-8 !py-1 font-mono text-[12px] w-44`}
-            title="Event the free-usage time is measured from ($first_event = first tracked event)"
-          />
-        </div>
       </div>
 
       {filterOptions && (
@@ -289,61 +303,83 @@ export default function InAppOptimization({ addToast }: Props) {
         </div>
       )}
 
-      {loading ? (
-        <div className={`text-[13px] ${textMuted}`}>Loading…</div>
-      ) : error || !data ? (
-        <div className={`text-[13px] ${textMuted}`}>
-          {error ?? "Failed to load paywall timing. Connect PostHog first."}
-        </div>
-      ) : !hasRows ? (
-        <div className={`text-[13px] ${textMuted}`}>No paywall views recorded for this app yet.</div>
+      {analysesLoading ? (
+        <div className={`text-[13px] ${textMuted} mb-5`}>Loading…</div>
+      ) : analysesError ? (
+        <div className={`text-[13px] ${textMuted} mb-5`}>{analysesError}</div>
       ) : (
         <>
-          <SectionCard
-            title="Time to paywall vs conversion"
-            desc={`Based on ${fmtNumber(data.totalUsers)} users${data.excludedNoActivity > 0 ? ` (${fmtNumber(data.excludedNoActivity)} without app activity excluded: test purchases and server-only events)` : ""}${data.excludedNoAnchor > 0 ? ` (${fmtNumber(data.excludedNoAnchor)} without anchor event excluded)` : ""}${data.capped ? " (most recent, capped)" : ""}. Cancelled = RevenueCat reports the trial won't renew, or it ended without converting.`}
-          >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-[12px]">
-                <thead>
-                  <tr>
-                    <th className={TH}>Free usage before paywall</th>
-                    <th className={`${TH} text-right`}>Users</th>
-                    <th className={`${TH} text-right`}>Subscribed</th>
-                    <th className={`${TH} text-right`}>Conversion</th>
-                    <th className={`${TH} text-right`}>Trials</th>
-                    <th className={`${TH} text-right`}>Cancelled</th>
-                    <th className={`${TH} text-right pr-4`}>Cancel rate</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.buckets.map((b) => (
-                    <tr key={b.key} className="hover:bg-[#f7f8fa] dark:hover:bg-[#252b38] transition-colors">
-                      <td className={`${TD} font-medium ${textPrimary}`}>{b.label}</td>
-                      <td className={`${TD} text-right tabular-nums ${textPrimary}`}>{fmtNumber(b.users)}</td>
-                      <td className={`${TD} text-right tabular-nums ${textPrimary}`}>{fmtNumber(b.subscribed)}</td>
-                      <td className={`${TD} text-right tabular-nums ${textPrimary}`}>
-                        <span className="inline-flex items-center justify-end gap-2 w-full">
-                          <span
-                            className="inline-block h-1.5 rounded-full bg-[#595DD2]"
-                            style={{ width: `${Math.min(100, (b.conversionRate ?? 0) * 100)}px`, maxWidth: "120px" }}
-                          />
-                          {b.conversionRate == null ? "—" : fmtPct(b.conversionRate * 100)}
-                        </span>
-                      </td>
-                      <td className={`${TD} text-right tabular-nums ${textMuted}`}>{fmtNumber(b.trialsStarted)}</td>
-                      <td className={`${TD} text-right tabular-nums ${textMuted}`}>{fmtNumber(b.cancelled)}</td>
-                      <td className={`${TD} text-right pr-4 tabular-nums ${textMuted}`}>
-                        {b.cancelRate == null ? "—" : fmtPct(b.cancelRate * 100)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {(effectiveAnalyses ?? []).map((analysis) => (
+            <PaywallTimingAnalysisCard
+              key={analysis.id}
+              analysis={analysis}
+              rangeQuery={rangeQuery}
+              audienceFilterQuery={audienceFilterQuery}
+              addToast={addToast}
+              onUpdated={handleAnalysisUpdated}
+              onDeleted={handleAnalysisDeleted}
+            />
+          ))}
+
+          {(effectiveAnalyses ?? []).length === 0 && !showNewForm && (
+            <p className={`text-[13px] ${textMuted} mb-5`}>
+              No paywall timing analyses yet. Create one to see how long users explore for free before the first
+              paywall, and how it converts.
+            </p>
+          )}
+
+          {showNewForm ? (
+            <div
+              className={`bg-white dark:bg-[#1c2028] border ${borderDefault} rounded-2xl p-4 mb-5 flex flex-wrap items-center gap-2`}
+            >
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Analysis name"
+                className={`${inputCls} h-8 !py-1 text-[13px] font-semibold w-56`}
+              />
+              <span className={`text-[12px] ${textMuted}`}>Anchor event</span>
+              <input
+                type="text"
+                value={newAnchorEvent}
+                onChange={(e) => setNewAnchorEvent(e.target.value)}
+                placeholder="$first_event"
+                spellCheck={false}
+                className={`${inputCls} h-8 !py-1 font-mono text-[12px] w-44`}
+              />
+              <span className={`text-[12px] ${textMuted}`}>Times</span>
+              <input
+                type="text"
+                value={newBoundaries}
+                onChange={(e) => setNewBoundaries(e.target.value)}
+                placeholder="1m, 5m, 15m, 1h"
+                spellCheck={false}
+                className={`${inputCls} h-8 !py-1 font-mono text-[12px] w-56`}
+                title="Comma-separated bucket boundaries, e.g. 1m, 5m, 15m, 1h"
+              />
+              <span className={`text-[12px] ${textMuted}`}>Paywall source</span>
+              <input
+                type="text"
+                value={newPaywallSource}
+                onChange={(e) => setNewPaywallSource(e.target.value)}
+                placeholder="any"
+                spellCheck={false}
+                className={`${inputCls} h-8 !py-1 font-mono text-[12px] w-32`}
+                title="Only count paywall_shown events whose 'source' property matches this value. Leave empty to count every source."
+              />
+              <button onClick={createAnalysis} disabled={creating} className={btnPrimSm}>
+                Create
+              </button>
+              <button onClick={() => setShowNewForm(false)} disabled={creating} className={btnSecSm}>
+                Cancel
+              </button>
             </div>
-          </SectionCard>
-          {data.capped && (
-            <p className={`text-[12px] ${textMuted} mt-3`}>Analysis capped at the most recent users for performance.</p>
+          ) : (
+            <button onClick={() => setShowNewForm(true)} className={`${btnSecSm} mb-5`}>
+              <Plus className="w-3.5 h-3.5" />
+              New analysis
+            </button>
           )}
         </>
       )}
@@ -353,7 +389,12 @@ export default function InAppOptimization({ addToast }: Props) {
       >
         <div className="px-5 py-4 border-b border-[#f3f4f6] dark:border-[#2a2f3d]">
           <div className={`text-[16px] font-semibold ${textPrimary}`}>Product Engagement</div>
-          <p className={`text-[12px] ${textMuted} mt-0.5`}>All users first seen {rangeLabel(range)}.</p>
+          <p className={`text-[12px] ${textMuted} mt-0.5`}>
+            All users first seen {rangeLabel(range)}.
+            {engagementData?.excludedFamilyShared
+              ? ` ${fmtNumber(engagementData.excludedFamilyShared)} family-shared subscribers excluded.`
+              : ""}
+          </p>
         </div>
         {engagementLoading ? (
           <div className={`px-5 py-8 text-center text-[13px] ${textMuted}`}>Loading…</div>

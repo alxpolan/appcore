@@ -485,6 +485,19 @@ export interface ProductEngagementResponse {
   milestones: PostHogMilestoneCompletion[];
   variants?: AppleAdsCampaignVariantBreakdown[];
   capped?: boolean;
+  excludedFamilyShared?: number;
+}
+
+export interface PaywallTimingAnalysis {
+  id: string;
+  bundleId: string;
+  name: string;
+  anchorEvent: string;
+  paywallSource: string | null;
+  bucketBoundariesSeconds: number[];
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AppleAdsOrgOption {
