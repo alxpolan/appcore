@@ -1,5 +1,6 @@
 import axios from "./utils/http";
-import { prisma, logger, env } from "../config";
+import { prisma, logger } from "../config";
+import { getAppleSessionCookies } from "./apple-web-session";
 import { storeCampaignMetricsSegment, type CampaignMetricsRow } from "./asc-analytics";
 import {
   collectUnknownStorefrontKeys,
@@ -111,7 +112,7 @@ export async function fetchWebCampaignGroupedSeries(
 }
 
 export async function syncWebCampaignMetrics(): Promise<{ tokens: number; rows: number }> {
-  const cookies = env.ASC_ANALYTICS_COOKIES;
+  const cookies = getAppleSessionCookies();
 
   if (!cookies) {
     logger.info("[asc-web-analytics] ASC_ANALYTICS_COOKIES not configured — skipping");

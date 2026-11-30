@@ -61,6 +61,11 @@ const envSchema = z.object({
   ASC_ANALYTICS_COOKIES: z.string().optional(),
   ASC_IRIS_TEAM_ID: z.string().optional(),
   ASC_IRIS_TEAM_TYPE: z.string().optional(),
+  ASC_WEB_LOGIN_EMAIL: z.string().optional(),
+  ASC_WEB_LOGIN_PASSWORD: z.string().optional(),
+  TWILIO_ACCOUNT_SID: z.string().optional(),
+  TWILIO_AUTH_TOKEN: z.string().optional(),
+  TWILIO_PHONE_NUMBER: z.string().optional(),
 });
 
 function loadEnv() {

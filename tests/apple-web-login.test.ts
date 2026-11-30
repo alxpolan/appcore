@@ -10,17 +10,24 @@ import {
 const APPLE_APPS = "https://appstoreconnect.apple.com/apps";
 const LOGIN_URL = "https://idmsa.apple.com/appleauth/auth/signin";
 
-function stubField() {
-  return {
-    waitFor: async () => undefined,
-    fill: async (_value: string) => undefined,
-    click: async () => undefined,
-  };
-}
-
 function stubPage(urls: string[], codeInputs: number, cookieHeader: string) {
   let urlIndex = 0;
   const filled: string[] = [];
+
+  const locator = (_selector: string) => ({
+    first: () => ({
+      waitFor: async () => undefined,
+      fill: async (value: string) => {
+        filled.push(value);
+      },
+      click: async () => undefined,
+      focus: async () => undefined,
+      pressSequentially: async (value: string) => {
+        filled.push(value);
+      },
+    }),
+    count: async () => codeInputs,
+  });
 
   return {
     filled,
@@ -29,16 +36,8 @@ function stubPage(urls: string[], codeInputs: number, cookieHeader: string) {
       if (urlIndex < urls.length - 1) urlIndex += 1;
     },
     url: () => urls[urlIndex],
-    locator: (_selector: string) => ({
-      first: () => ({
-        waitFor: async () => undefined,
-        fill: async (value: string) => {
-          filled.push(value);
-        },
-        click: async () => undefined,
-      }),
-      count: async () => codeInputs,
-    }),
+    locator,
+    frameLocator: (_selector: string) => ({ locator }),
     cookies: async () => [{ name: "myacinfo", value: "x".repeat(200), domain: "appstoreconnect.apple.com" }],
     close: async () => undefined,
   };
@@ -96,7 +95,7 @@ describe("apple web login", () => {
     const codeGate = new Promise<string>((resolve) => {
       releaseCode = resolve;
     });
-    const page = stubPage([LOGIN_URL, LOGIN_URL, LOGIN_URL, LOGIN_URL, APPLE_APPS], 1, "");
+    const page = stubPage([LOGIN_URL, LOGIN_URL, LOGIN_URL, LOGIN_URL, LOGIN_URL, APPLE_APPS], 6, "");
     const started = await startAppleLogin("user@example.com", "secret", {
       launcher: stubLauncher(page) as any,
       onCode: () => codeGate,
@@ -148,7 +147,7 @@ describe("apple web login", () => {
   });
 
   it("delivers codes submitted through the pending queue", async () => {
-    const page = stubPage([LOGIN_URL, LOGIN_URL, LOGIN_URL, LOGIN_URL, APPLE_APPS], 1, "");
+    const page = stubPage([LOGIN_URL, LOGIN_URL, LOGIN_URL, LOGIN_URL, LOGIN_URL, APPLE_APPS], 6, "");
     const started = await startAppleLogin("user@example.com", "secret", {
       launcher: stubLauncher(page) as any,
       onDone: () => undefined,

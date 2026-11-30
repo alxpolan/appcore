@@ -183,8 +183,7 @@ export default function PaywallTimingAnalysisCard({
             <div>
               <div className={`text-[16px] font-semibold ${textPrimary}`}>{analysis.name}</div>
               <p className={`text-[12px] ${textMuted} mt-0.5`}>
-                Anchor: <span className="font-mono">{analysis.anchorEvent}</span> · Times:{" "}
-                {formatBoundariesInput(analysis.bucketBoundariesSeconds)}
+                Anchor: <span className="font-mono">{analysis.anchorEvent}</span>
                 {analysis.paywallSource && (
                   <>
                     {" "}
@@ -204,18 +203,14 @@ export default function PaywallTimingAnalysisCard({
                   {data.excludedFamilyShared > 0
                     ? ` (${fmtNumber(data.excludedFamilyShared)} family-shared subscribers excluded)`
                     : ""}
-                  {data.capped ? " (most recent, capped)" : ""}. Cancelled = RevenueCat reports the trial won't
-                  renew, or it ended without converting.
+                  {data.capped ? " (most recent, capped)" : ""}.
                 </p>
               )}
             </div>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={startEditing}
-                className="p-1.5 rounded-lg text-[#9ca3af] hover:text-[#595DD2] hover:bg-[#f3f4f6] dark:hover:bg-[#252b38] transition-colors"
-                title="Edit analysis"
-              >
-                <Pencil className="w-4 h-4" />
+            <div className="flex items-center gap-2">
+              <button onClick={startEditing} className={btnPrimSm} title="Edit analysis">
+                <Pencil className="w-3.5 h-3.5" />
+                Edit
               </button>
               <button
                 onClick={remove}
@@ -239,7 +234,7 @@ export default function PaywallTimingAnalysisCard({
         <div className={`px-5 py-8 text-center text-[13px] ${textMuted}`}>No paywall views recorded yet.</div>
       ) : (
         <>
-          <div className="overflow-x-auto pt-3 pb-5">
+          <div className="overflow-x-auto pb-3">
             <table className="w-full min-w-[960px] text-[12px]">
               <thead>
                 <tr className="bg-[#f3f4f6] dark:bg-[#1c2028]">

@@ -14,13 +14,19 @@ interface LocatorHandle {
   waitFor(opts?: any): Promise<void>;
   fill(value: string): Promise<void>;
   click(opts?: any): Promise<void>;
+  focus(opts?: any): Promise<void>;
+  pressSequentially(text: string, opts?: any): Promise<void>;
 }
 
-interface BrowserPage {
+interface FormContainer {
+  locator(selector: string): { first(): LocatorHandle; count(): Promise<number> };
+}
+
+interface BrowserPage extends FormContainer {
   goto(url: string, opts?: any): Promise<unknown>;
   waitForTimeout(ms: number): Promise<void>;
   url(): string;
-  locator(selector: string): { first(): LocatorHandle; count(): Promise<number> };
+  frameLocator(selector: string): FormContainer;
   cookies(): Promise<Array<{ name: string; value: string; domain: string }>>;
   close(): Promise<void>;
 }
@@ -38,6 +44,14 @@ interface BrowserLauncher {
 
 const LOGIN_TTL_MS = 10 * 60 * 1000;
 const APPSTORE_URL = "https://appstoreconnect.apple.com/apps";
+const AUTH_IFRAME_SELECTOR = "#aid-auth-widget-iFrame";
+const EMAIL_FIELD_SELECTOR = "#account_name_text_field";
+const PASSWORD_FIELD_SELECTOR = "#password_text_field";
+const AUTH_WIDGET_CONTINUE_BUTTON_SELECTOR = "#sign-in";
+const SEND_CODE_BUTTON_SELECTOR = "button:has-text('Send code')";
+const SECURITY_CODE_BOX_SELECTOR = ".form-security-code-input";
+const TRUST_THIS_BROWSER_SUBMIT_SELECTOR = "button[type=submit]:has-text('Trust')";
+const MIN_VALID_COOKIE_HEADER_LENGTH = 100;
 
 const logins = new Map<string, { state: AppleLoginState; run: Promise<void>; close: () => Promise<void> }>();
 
@@ -49,40 +63,53 @@ function fail(id: string, message: string, close: () => Promise<void>): void {
   void close().catch(() => undefined);
 }
 
-async function fillFirst(page: BrowserPage, selectors: string[], value: string, submit = false): Promise<boolean> {
-  for (const selector of selectors) {
-    try {
-      const field = page.locator(selector).first();
-
-      await field.waitFor({ timeout: 5000 });
-      await field.fill(value);
-
-      if (submit) await field.click({ timeout: 5000 });
-
-      return true;
-    } catch {
-      continue;
-    }
-  }
-
-  return false;
+function authWidget(page: BrowserPage): FormContainer {
+  return page.frameLocator(AUTH_IFRAME_SELECTOR);
 }
 
-async function clickFirst(page: BrowserPage, selectors: string[]): Promise<boolean> {
-  for (const selector of selectors) {
-    try {
-      const button = page.locator(selector).first();
+async function fillField(root: FormContainer, selector: string, value: string): Promise<boolean> {
+  try {
+    const field = root.locator(selector).first();
 
-      await button.waitFor({ timeout: 5000 });
-      await button.click({ timeout: 8000 });
+    await field.waitFor({ timeout: 5000 });
+    await field.fill(value);
 
-      return true;
-    } catch {
-      continue;
-    }
+    return true;
+  } catch {
+    return false;
   }
+}
 
-  return false;
+async function clickButton(root: FormContainer, selector: string): Promise<boolean> {
+  try {
+    const button = root.locator(selector).first();
+
+    await button.waitFor({ timeout: 5000 });
+    await button.click({ timeout: 8000 });
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function countSecurityCodeBoxes(root: FormContainer): Promise<number> {
+  try {
+    return await root.locator(SECURITY_CODE_BOX_SELECTOR).count();
+  } catch {
+    return 0;
+  }
+}
+
+async function fillSecurityCode(root: FormContainer, digits: string): Promise<boolean> {
+  const boxCount = await countSecurityCodeBoxes(root);
+
+  if (boxCount < digits.length) return false;
+
+  await root.locator(SECURITY_CODE_BOX_SELECTOR).first().focus();
+  await root.locator(SECURITY_CODE_BOX_SELECTOR).first().pressSequentially(digits, { delay: 100 });
+
+  return true;
 }
 
 async function cookiesForApple(context: BrowserContext): Promise<string> {
@@ -134,10 +161,10 @@ async function runLogin(
     await page.goto(APPSTORE_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.waitForTimeout(5000);
 
-    if (page.url().includes("appstoreconnect.apple.com/apps")) {
+    if (page.url().includes(APPSTORE_URL)) {
       const header = await cookiesForApple(context);
 
-      if (header.length > 100) {
+      if (header.length > MIN_VALID_COOKIE_HEADER_LENGTH) {
         storeCookies(header);
         entry.state = { ...entry.state, stage: "done", message: null };
         await done.close();
@@ -146,11 +173,7 @@ async function runLogin(
       }
     }
 
-    const emailFilled = await fillFirst(
-      page,
-      ["#account_name_text_field", "input[type=email]", "input[name=accountName]", "input[autocomplete=username]"],
-      email,
-    );
+    const emailFilled = await fillField(authWidget(page), EMAIL_FIELD_SELECTOR, email);
 
     if (!emailFilled) {
       fail(id, "Apple login page did not show an email field", done.close);
@@ -158,14 +181,10 @@ async function runLogin(
       return;
     }
 
-    await clickFirst(page, ["#sign-in", "button[type=submit]", "button:has-text('Continue')"]);
+    await clickButton(authWidget(page), AUTH_WIDGET_CONTINUE_BUTTON_SELECTOR);
     await page.waitForTimeout(5000);
 
-    const passwordFilled = await fillFirst(
-      page,
-      ["#password_text_field", "input[type=password]", "input[name=password]"],
-      password,
-    );
+    const passwordFilled = await fillField(authWidget(page), PASSWORD_FIELD_SELECTOR, password);
 
     if (!passwordFilled) {
       fail(id, "Apple login page did not show a password field", done.close);
@@ -173,18 +192,25 @@ async function runLogin(
       return;
     }
 
-    await clickFirst(page, ["#sign-in", "button[type=submit]", "button:has-text('Sign In')"]);
+    await clickButton(authWidget(page), AUTH_WIDGET_CONTINUE_BUTTON_SELECTOR);
     await page.waitForTimeout(8000);
+
+    const codeBoxesReady = await countSecurityCodeBoxes(authWidget(page));
+
+    if (codeBoxesReady === 0) {
+      await clickButton(authWidget(page), SEND_CODE_BUTTON_SELECTOR);
+      await page.waitForTimeout(5000);
+    }
 
     for (let attempt = 0; attempt < 40; attempt++) {
       const current = logins.get(id);
 
       if (!current || current.state.stage === "failed") return;
 
-      if (page.url().includes("appstoreconnect.apple.com/apps")) {
+      if (page.url().includes(APPSTORE_URL)) {
         const header = await cookiesForApple(context);
 
-        if (header.length > 100) {
+        if (header.length > MIN_VALID_COOKIE_HEADER_LENGTH) {
           storeCookies(header);
           current.state = { ...current.state, stage: "done", message: null };
           await current.close();
@@ -193,13 +219,7 @@ async function runLogin(
         }
       }
 
-      let codeCount = 0;
-
-      try {
-        codeCount = await page.locator("input[inputmode=numeric], input[type=tel]").count();
-      } catch {
-        codeCount = 0;
-      }
+      const codeCount = await countSecurityCodeBoxes(authWidget(page));
 
       if (codeCount > 0) {
         current.state = { ...current.state, stage: "2fa", message: "Enter the 6-digit code from your trusted device" };
@@ -223,13 +243,17 @@ async function runLogin(
           return;
         }
 
-        await fillFirst(
-          page,
-          ["input[inputmode=numeric]", "input[type=tel]", "input[autocomplete=one-time-code]"],
-          digits,
-        );
-        await clickFirst(page, ["button[type=submit]", "button:has-text('Continue')", "button:has-text('Verify')"]);
-        await page.waitForTimeout(8000);
+        const codeFilled = await fillSecurityCode(authWidget(page), digits);
+
+        if (!codeFilled) {
+          fail(id, "Apple login page did not show the 6-digit code boxes", latest.close);
+
+          return;
+        }
+
+        await page.waitForTimeout(5000);
+        await clickButton(authWidget(page), TRUST_THIS_BROWSER_SUBMIT_SELECTOR);
+        await page.waitForTimeout(5000);
 
         continue;
       }
