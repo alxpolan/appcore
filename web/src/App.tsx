@@ -299,29 +299,31 @@ function AppSwitcher({
         </button>
 
         {open && (
-          <div className="absolute left-0 top-[calc(100%+6px)] w-[280px] max-w-[calc(100vw-2rem)] bg-white dark:bg-[#1c2028] border border-[#e5e7eb] dark:border-[#2a2f3d] rounded-xl shadow-lg z-50 overflow-hidden">
-            <div className="px-3 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-gray-400 dark:text-[#5c6478]">
-              Your Apps
+          <div className="absolute left-0 top-[calc(100%+6px)] w-[280px] max-w-[calc(100vw-2rem)] max-h-[min(70vh,420px)] bg-white dark:bg-[#1c2028] border border-[#e5e7eb] dark:border-[#2a2f3d] rounded-xl shadow-lg z-50 flex flex-col overflow-hidden">
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              <div className="px-3 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-gray-400 dark:text-[#5c6478]">
+                Your Apps
+              </div>
+              {ownApps.length === 0 && (
+                <div className="px-3 py-2 text-xs text-gray-400 dark:text-[#5c6478]">No apps found</div>
+              )}
+              {ownApps.map((a) => (
+                <button
+                  key={a.id}
+                  onClick={() => handleSelect(a)}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 hover:bg-[#f7f8fa] dark:hover:bg-[#252b38] transition-colors text-left ${a.bundleId === activeBundleResolved ? "bg-[#eef0fd] dark:bg-[#23253f]" : ""}`}
+                >
+                  <AppAvatar url={a.iconUrl} name={a.displayName ?? a.name} size={7} accent />
+                  <span className="min-w-0 text-[13px] font-medium text-[#1a1a2e] dark:text-[#e8eaf0] truncate">
+                    {a.displayName ?? a.name}
+                  </span>
+                  {a.bundleId === activeBundleResolved && (
+                    <Check className="w-3.5 h-3.5 shrink-0 text-[#595DD2] ml-auto" />
+                  )}
+                </button>
+              ))}
             </div>
-            {ownApps.length === 0 && (
-              <div className="px-3 py-2 text-xs text-gray-400 dark:text-[#5c6478]">No apps found</div>
-            )}
-            {ownApps.map((a) => (
-              <button
-                key={a.id}
-                onClick={() => handleSelect(a)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 hover:bg-[#f7f8fa] dark:hover:bg-[#252b38] transition-colors text-left ${a.bundleId === activeBundleResolved ? "bg-[#eef0fd] dark:bg-[#23253f]" : ""}`}
-              >
-                <AppAvatar url={a.iconUrl} name={a.displayName ?? a.name} size={7} accent />
-                <span className="min-w-0 text-[13px] font-medium text-[#1a1a2e] dark:text-[#e8eaf0] truncate">
-                  {a.displayName ?? a.name}
-                </span>
-                {a.bundleId === activeBundleResolved && (
-                  <Check className="w-3.5 h-3.5 shrink-0 text-[#595DD2] ml-auto" />
-                )}
-              </button>
-            ))}
-            <div className="border-t border-gray-100 dark:border-[#2a2f3d] px-2 py-2">
+            <div className="shrink-0 border-t border-gray-100 dark:border-[#2a2f3d] px-2 py-2">
               <button
                 onClick={openImport}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-[#f7f8fa] dark:hover:bg-[#252b38] transition-colors text-left"
