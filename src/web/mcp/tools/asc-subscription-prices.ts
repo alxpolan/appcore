@@ -1,5 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { logger } from "../../../config";
+import { configureSubscriptionAvailability } from "../../../services/asc-subscription-availability";
 import {
   createAscClient,
   formatAscError,
@@ -214,7 +216,16 @@ export function registerAscSubscriptionPriceTools(server: McpServer, userId: str
           },
         });
 
-        return json({ id: resp.data.id, ok: true });
+        let availabilityWarning: string | null = null;
+
+        try {
+          await configureSubscriptionAvailability(asc, subscriptionId);
+        } catch (err: any) {
+          availabilityWarning = `Price was set, but syncing territory availability failed: ${formatAscError(err)}. Run configure_app_subscription_availability manually.`;
+          logger.warn("[asc-subscription-prices] Could not auto-sync availability after price set", { err });
+        }
+
+        return json({ id: resp.data.id, ok: true, ...(availabilityWarning ? { availabilityWarning } : {}) });
       } catch (err: any) {
         return ascError(err);
       }
