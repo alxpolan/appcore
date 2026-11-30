@@ -39,6 +39,49 @@ function json(data: unknown) {
   };
 }
 
+async function firstIapVersionId(
+  asc: Awaited<ReturnType<typeof createAscClient>>,
+  productId: string,
+): Promise<string | undefined> {
+  const { data: resp } = await asc.client.get(`${ASC_V2}/inAppPurchases/${productId}/versions`, {
+    params: { limit: 1 },
+  });
+
+  return resp.data?.[0]?.id;
+}
+
+async function ensureIapVersion(
+  asc: Awaited<ReturnType<typeof createAscClient>>,
+  productId: string,
+): Promise<string | undefined> {
+  const existing = await firstIapVersionId(asc, productId);
+
+  if (existing) return existing;
+
+  try {
+    const { data: created } = await asc.client.post("/inAppPurchaseVersions", {
+      data: {
+        type: "inAppPurchaseVersions",
+        relationships: { inAppPurchase: { data: { type: "inAppPurchases", id: productId } } },
+      },
+    });
+
+    return created.data.id;
+  } catch (err: any) {
+    if (err?.response?.status !== 409) throw err;
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+
+      const versionId = await firstIapVersionId(asc, productId);
+
+      if (versionId) return versionId;
+    }
+
+    return undefined;
+  }
+}
+
 async function fetchIapSchedulePrices(
   asc: Awaited<ReturnType<typeof createAscClient>>,
   scheduleId: string,
@@ -195,7 +238,15 @@ export function registerAscProductTools(server: McpServer, userId: string) {
           },
         });
 
-        return json(mapProduct(resp.data));
+        let versionWarning: string | null = null;
+
+        try {
+          await ensureIapVersion(asc, resp.data.id);
+        } catch (err: any) {
+          versionWarning = `Product was created, but its version could not be set up: ${formatAscError(err)}. create_asc_product_localization will retry this automatically.`;
+        }
+
+        return json({ ...mapProduct(resp.data), ...(versionWarning ? { versionWarning } : {}) });
       } catch (err: any) {
         return ascError(err);
       }
@@ -329,17 +380,14 @@ export function registerAscProductTools(server: McpServer, userId: string) {
 
       try {
         const asc = await createAscClient(settings);
-        const { data: versionsResp } = await asc.client.get(`${ASC_V2}/inAppPurchases/${productDbId}/versions`, {
-          params: { limit: 1 },
-        });
-        const versionId = versionsResp.data?.[0]?.id;
+        const versionId = await ensureIapVersion(asc, productDbId);
 
         if (!versionId) {
           return {
             content: [
               {
                 type: "text" as const,
-                text: "This product has no version yet — it may still be provisioning on Apple's side. Try again shortly.",
+                text: "Could not set up this product's version on Apple's side. Try again shortly.",
               },
             ],
           };
@@ -457,7 +505,7 @@ export function registerAscProductTools(server: McpServer, userId: string) {
         const asc = await createAscClient(settings);
         const params: Record<string, any> = {
           "fields[inAppPurchasePricePoints]": "customerPrice,proceeds,territory",
-          limit: 200,
+          limit: 8000,
         };
 
         if (territory) params["filter[territory]"] = territory;

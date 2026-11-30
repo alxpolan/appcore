@@ -146,10 +146,14 @@ export interface CreateAppForTeamResult {
   storeUrl: string | null;
 }
 
+function sanitizeBundleIdName(name: string): string {
+  return name.replace(/[^a-zA-Z0-9 .-]/g, " ").replace(/\s+/g, " ").trim() || "App";
+}
+
 export async function createAppForTeam(input: CreateAppForTeamInput): Promise<CreateAppForTeamResult> {
   const existingBundle = await input.asc.findBundleIdResource(input.bundleId);
 
-  if (!existingBundle) await input.asc.createBundleIdResource(input.bundleId, input.name);
+  if (!existingBundle) await input.asc.createBundleIdResource(input.bundleId, sanitizeBundleIdName(input.name));
 
   const created = await createAppOnAppStoreConnect(input.cookies, {
     name: input.name,
