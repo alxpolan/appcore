@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { logger } from "../config";
 import { setAppleSessionCookies } from "./apple-web-session";
+import { syncMailboxSession } from "./asc-invite-acceptor";
 
 export type AppleLoginStage = "password" | "2fa" | "done" | "failed";
 
@@ -27,14 +29,20 @@ interface BrowserPage extends FormContainer {
   waitForTimeout(ms: number): Promise<void>;
   url(): string;
   frameLocator(selector: string): FormContainer;
-  cookies(): Promise<Array<{ name: string; value: string; domain: string }>>;
   close(): Promise<void>;
+}
+
+interface AppleCookie {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
 }
 
 interface BrowserContext {
   pages(): BrowserPage[];
   newPage(): Promise<BrowserPage>;
-  cookies(): Promise<Array<{ name: string; value: string; domain: string }>>;
+  cookies(): Promise<AppleCookie[]>;
   close(): Promise<void>;
 }
 
@@ -112,13 +120,20 @@ async function fillSecurityCode(root: FormContainer, digits: string): Promise<bo
   return true;
 }
 
-async function cookiesForApple(context: BrowserContext): Promise<string> {
-  const all = await context.cookies();
+async function saveAppleSession(
+  context: BrowserContext,
+  storeCookies: (cookies: string) => void,
+  syncMailbox: (cookies: AppleCookie[]) => Promise<void>,
+): Promise<boolean> {
+  const appleCookies = (await context.cookies()).filter((c) => c.domain.endsWith("apple.com"));
+  const header = appleCookies.map((c) => `${c.name}=${c.value}`).join("; ");
 
-  return all
-    .filter((c) => c.domain.endsWith("apple.com"))
-    .map((c) => `${c.name}=${c.value}`)
-    .join("; ");
+  if (header.length <= MIN_VALID_COOKIE_HEADER_LENGTH) return false;
+
+  storeCookies(header);
+  await syncMailbox(appleCookies).catch((err) => logger.warn("[apple-web-login] Mailbox sync failed", { err }));
+
+  return true;
 }
 
 async function runLogin(
@@ -128,6 +143,7 @@ async function runLogin(
   launcher: BrowserLauncher,
   waitForCode: () => Promise<string | null>,
   onDone?: (cookies: string) => void,
+  syncMailbox: (cookies: AppleCookie[]) => Promise<void> = syncMailboxSession,
 ): Promise<void> {
   const storeCookies = onDone ?? setAppleSessionCookies;
   const entry = logins.get(id);
@@ -161,16 +177,11 @@ async function runLogin(
     await page.goto(APPSTORE_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.waitForTimeout(5000);
 
-    if (page.url().includes(APPSTORE_URL)) {
-      const header = await cookiesForApple(context);
+    if (page.url().includes(APPSTORE_URL) && (await saveAppleSession(context, storeCookies, syncMailbox))) {
+      entry.state = { ...entry.state, stage: "done", message: null };
+      await done.close();
 
-      if (header.length > MIN_VALID_COOKIE_HEADER_LENGTH) {
-        storeCookies(header);
-        entry.state = { ...entry.state, stage: "done", message: null };
-        await done.close();
-
-        return;
-      }
+      return;
     }
 
     const emailFilled = await fillField(authWidget(page), EMAIL_FIELD_SELECTOR, email);
@@ -207,16 +218,11 @@ async function runLogin(
 
       if (!current || current.state.stage === "failed") return;
 
-      if (page.url().includes(APPSTORE_URL)) {
-        const header = await cookiesForApple(context);
+      if (page.url().includes(APPSTORE_URL) && (await saveAppleSession(context, storeCookies, syncMailbox))) {
+        current.state = { ...current.state, stage: "done", message: null };
+        await current.close();
 
-        if (header.length > MIN_VALID_COOKIE_HEADER_LENGTH) {
-          storeCookies(header);
-          current.state = { ...current.state, stage: "done", message: null };
-          await current.close();
-
-          return;
-        }
+        return;
       }
 
       const codeCount = await countSecurityCodeBoxes(authWidget(page));
@@ -296,6 +302,7 @@ export interface LoginDeps {
   launcher?: BrowserLauncher;
   onCode?: (id: string) => Promise<string | null>;
   onDone?: (cookies: string) => void;
+  syncMailbox?: (cookies: AppleCookie[]) => Promise<void>;
 }
 
 const pendingCodes = new Map<string, { resolve: (code: string | null) => void }>();
@@ -365,7 +372,7 @@ export async function startAppleLogin(
       }, 5 * 60 * 1000).unref?.();
     });
 
-  const run = runLogin(id, trimmedEmail, trimmedPassword, launcher, waitForCode, deps.onDone);
+  const run = runLogin(id, trimmedEmail, trimmedPassword, launcher, waitForCode, deps.onDone, deps.syncMailbox);
   const created = logins.get(id);
 
   if (created) created.run = run;

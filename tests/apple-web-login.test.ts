@@ -38,7 +38,7 @@ function stubPage(urls: string[], codeInputs: number, cookieHeader: string) {
     url: () => urls[urlIndex],
     locator,
     frameLocator: (_selector: string) => ({ locator }),
-    cookies: async () => [{ name: "myacinfo", value: "x".repeat(200), domain: "appstoreconnect.apple.com" }],
+    cookies: async () => [{ name: "myacinfo", value: "x".repeat(200), domain: "appstoreconnect.apple.com", path: "/" }],
     close: async () => undefined,
   };
 }
@@ -81,6 +81,7 @@ describe("apple web login", () => {
       onDone: (cookies) => {
         stored = cookies;
       },
+      syncMailbox: async () => undefined,
     });
     const done = await waitForStage(started.id, "done");
 
@@ -102,6 +103,7 @@ describe("apple web login", () => {
       onDone: (cookies) => {
         stored = cookies;
       },
+      syncMailbox: async () => undefined,
     });
 
     await waitForStage(started.id, "2fa");
@@ -151,6 +153,7 @@ describe("apple web login", () => {
     const started = await startAppleLogin("user@example.com", "secret", {
       launcher: stubLauncher(page) as any,
       onDone: () => undefined,
+      syncMailbox: async () => undefined,
     });
 
     await waitForStage(started.id, "2fa");

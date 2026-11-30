@@ -2,7 +2,13 @@ import fs from "fs";
 import path from "path";
 import type { Page } from "playwright";
 import { env, logger } from "../config";
-import { hasSession, launchMailboxContext, persistSessionCookies } from "./asc-invite-acceptor";
+import {
+  hasSession,
+  launchMailboxContext,
+  persistSessionCookies,
+  NO_MAILBOX_SESSION_REASON,
+  MAILBOX_SESSION_EXPIRED_REASON,
+} from "./asc-invite-acceptor";
 
 export interface IndividualKey {
   keyId: string;
@@ -22,9 +28,6 @@ interface Provider {
   providerId: number;
   name: string;
 }
-
-const SESSION_EXPIRED_REASON =
-  "Redirected to Apple ID sign-in even from the persistent profile — session expired, re-run npm run asc-mailbox:login";
 
 function backupKey(key: Omit<IndividualKey, "backupPath">): string {
   const dir = path.dirname(env.ASC_MAILBOX_PROFILE_DIR);
@@ -108,10 +111,7 @@ async function scrapeKeyId(page: Page): Promise<string | null> {
 
 export async function generateIndividualKeyForTeam(hints: string[]): Promise<GenerateKeyResult> {
   if (!hasSession()) {
-    return {
-      ok: false,
-      reason: `No saved Chrome profile at ${env.ASC_MAILBOX_PROFILE_DIR} — run "npm run asc-mailbox:login" once.`,
-    };
+    return { ok: false, reason: NO_MAILBOX_SESSION_REASON };
   }
 
   const context = await launchMailboxContext(true);
@@ -127,7 +127,7 @@ export async function generateIndividualKeyForTeam(hints: string[]): Promise<Gen
     if (/idmsa\.apple\.com/i.test(page.url())) {
       await context.close();
 
-      return { ok: false, reason: SESSION_EXPIRED_REASON };
+      return { ok: false, reason: MAILBOX_SESSION_EXPIRED_REASON };
     }
 
     const { current, available } = await getProviders(page);
