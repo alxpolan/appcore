@@ -63,8 +63,12 @@ async function resolveAdamId(bundleId: string): Promise<string> {
   return String(app.trackId);
 }
 
-function resolveSession(): IrisSession {
-  return resolveIrisSession(getLiveIrisEnv());
+function tryResolveSession(): IrisSession | null {
+  try {
+    return resolveIrisSession(getLiveIrisEnv());
+  } catch {
+    return null;
+  }
 }
 
 export function registerAscPrivacyTools(server: McpServer, _userId: string) {
@@ -82,13 +86,9 @@ export function registerAscPrivacyTools(server: McpServer, _userId: string) {
       },
     },
     async ({ bundleId }) => {
-      let session: IrisSession;
+      const session = tryResolveSession();
 
-      try {
-        session = resolveSession();
-      } catch {
-        return sessionMissing();
-      }
+      if (!session) return sessionMissing();
 
       try {
         const adamId = await resolveAdamId(bundleId);
@@ -117,13 +117,9 @@ export function registerAscPrivacyTools(server: McpServer, _userId: string) {
       },
     },
     async ({ bundleId }) => {
-      let session: IrisSession;
+      const session = tryResolveSession();
 
-      try {
-        session = resolveSession();
-      } catch {
-        return sessionMissing();
-      }
+      if (!session) return sessionMissing();
 
       try {
         const adamId = await resolveAdamId(bundleId);
@@ -156,13 +152,9 @@ export function registerAscPrivacyTools(server: McpServer, _userId: string) {
       },
     },
     async ({ bundleId, categoryId, purposeId, dataProtectionId }) => {
-      let session: IrisSession;
+      const session = tryResolveSession();
 
-      try {
-        session = resolveSession();
-      } catch {
-        return sessionMissing();
-      }
+      if (!session) return sessionMissing();
 
       try {
         const adamId = await resolveAdamId(bundleId);
@@ -187,13 +179,9 @@ export function registerAscPrivacyTools(server: McpServer, _userId: string) {
       },
     },
     async ({ bundleId, usageId }) => {
-      let session: IrisSession;
+      const session = tryResolveSession();
 
-      try {
-        session = resolveSession();
-      } catch {
-        return sessionMissing();
-      }
+      if (!session) return sessionMissing();
 
       try {
         const adamId = await resolveAdamId(bundleId);

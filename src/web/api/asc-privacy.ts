@@ -22,6 +22,28 @@ async function resolveAdamId(bundleId: string): Promise<string | null> {
   return String(app.trackId);
 }
 
+async function resolveAdamIdOrFail(res: any, bundleId: string): Promise<string | null> {
+  const adamId = await resolveAdamId(bundleId);
+
+  if (!adamId) {
+    res.status(400).json({ error: "App has no iTunes track ID yet - sync the app first" });
+
+    return null;
+  }
+
+  return adamId;
+}
+
+function resolveIrisSessionOrFail(res: any): ReturnType<typeof resolveIrisSession> | null {
+  try {
+    return resolveIrisSession(getLiveIrisEnv());
+  } catch (err: any) {
+    res.status(400).json({ error: err.message ?? "Apple web session is not configured" });
+
+    return null;
+  }
+}
+
 function irisRouteError(res: any, err: any, fallback: string): void {
   if (err?.name === "WebSessionExpiredError") {
     res.status(401).json({ error: "APPLE_SESSION_EXPIRED" });
@@ -55,21 +77,13 @@ ascRouter.get(
       return;
     }
 
-    const adamId = await resolveAdamId(req.bundleApp!.bundleId);
+    const adamId = await resolveAdamIdOrFail(res, req.bundleApp!.bundleId);
 
-    if (!adamId) {
-      res.status(400).json({ error: "App has no iTunes track ID yet - sync the app first" });
-      return;
-    }
+    if (!adamId) return;
 
-    let session: ReturnType<typeof resolveIrisSession>;
-    try {
-      session = resolveIrisSession(getLiveIrisEnv());
-    } catch (err: any) {
-      res.status(400).json({ error: err.message ?? "Apple web session is not configured" });
+    const session = resolveIrisSessionOrFail(res);
 
-      return;
-    }
+    if (!session) return;
 
     try {
       const [usages, publishState] = await Promise.all([
@@ -97,21 +111,13 @@ ascRouter.get(
       return;
     }
 
-    const adamId = await resolveAdamId(req.bundleApp!.bundleId);
+    const adamId = await resolveAdamIdOrFail(res, req.bundleApp!.bundleId);
 
-    if (!adamId) {
-      res.status(400).json({ error: "App has no iTunes track ID yet - sync the app first" });
-      return;
-    }
+    if (!adamId) return;
 
-    let session: ReturnType<typeof resolveIrisSession>;
-    try {
-      session = resolveIrisSession(getLiveIrisEnv());
-    } catch (err: any) {
-      res.status(400).json({ error: err.message ?? "Apple web session is not configured" });
+    const session = resolveIrisSessionOrFail(res);
 
-      return;
-    }
+    if (!session) return;
 
     try {
       const [categories, purposes] = await Promise.all([
@@ -144,21 +150,13 @@ ascRouter.post(
       return;
     }
 
-    const adamId = await resolveAdamId(req.bundleApp!.bundleId);
+    const adamId = await resolveAdamIdOrFail(res, req.bundleApp!.bundleId);
 
-    if (!adamId) {
-      res.status(400).json({ error: "App has no iTunes track ID yet - sync the app first" });
-      return;
-    }
+    if (!adamId) return;
 
-    let session: ReturnType<typeof resolveIrisSession>;
-    try {
-      session = resolveIrisSession(getLiveIrisEnv());
-    } catch (err: any) {
-      res.status(400).json({ error: err.message ?? "Apple web session is not configured" });
+    const session = resolveIrisSessionOrFail(res);
 
-      return;
-    }
+    if (!session) return;
 
     try {
       res.status(201).json(await createAppDataUsage(session, adamId, categoryId ?? "", purposeId, dataProtectionId));
@@ -181,21 +179,13 @@ ascRouter.delete(
       return;
     }
 
-    const adamId = await resolveAdamId(req.bundleApp!.bundleId);
+    const adamId = await resolveAdamIdOrFail(res, req.bundleApp!.bundleId);
 
-    if (!adamId) {
-      res.status(400).json({ error: "App has no iTunes track ID yet - sync the app first" });
-      return;
-    }
+    if (!adamId) return;
 
-    let session: ReturnType<typeof resolveIrisSession>;
-    try {
-      session = resolveIrisSession(getLiveIrisEnv());
-    } catch (err: any) {
-      res.status(400).json({ error: err.message ?? "Apple web session is not configured" });
+    const session = resolveIrisSessionOrFail(res);
 
-      return;
-    }
+    if (!session) return;
 
     try {
       await deleteAppDataUsage(session, adamId, id);
