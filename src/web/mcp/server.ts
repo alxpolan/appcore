@@ -11,6 +11,7 @@ import { registerAscReviewAttachmentTools } from "./tools/asc-review-attachments
 import { registerAscPrivacyTools } from "./tools/asc-privacy-tools";
 import { registerAscProductTools } from "./tools/asc-product-tools";
 import { registerAscAppAvailabilityTools } from "./tools/asc-app-availability-tools";
+import { registerAscAppPriceTools } from "./tools/asc-app-price-tools";
 import { registerAscGameCenterTools } from "./tools/asc-gamecenter-tools";
 import { registerSuggestionTools } from "./tools/suggestion-tools";
 import { registerScreenshotStudioTools } from "./tools/screenshot-studio-tools";
@@ -37,6 +38,7 @@ export function createMcpServer(userId: string): McpServer {
   registerAscPrivacyTools(server, userId);
   registerAscProductTools(server, userId);
   registerAscAppAvailabilityTools(server, userId);
+  registerAscAppPriceTools(server, userId);
   registerAscGameCenterTools(server, userId);
   registerSuggestionTools(server, userId);
   registerScreenshotStudioTools(server, userId);
