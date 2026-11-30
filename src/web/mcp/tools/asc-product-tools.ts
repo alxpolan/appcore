@@ -314,12 +314,13 @@ export function registerAscProductTools(server: McpServer, userId: string) {
     "create_asc_product_localization",
     {
       description:
-        "Create a new localization for an in-app purchase product with a display name (shown to users) and optional description.",
+        "Create a new localization for an in-app purchase product with a display name and description " +
+        "(both shown to users, both required by App Store Connect).",
       inputSchema: {
         productDbId: z.string().describe("Product ID from list_asc_products."),
         locale: z.string().describe("Locale code (e.g. 'en-US', 'de-DE', 'fr-FR')."),
         name: z.string().describe("Display name shown to users in this locale."),
-        description: z.string().optional().describe("Optional description shown to users in this locale."),
+        description: z.string().describe("Description shown to users in this locale."),
       },
     },
     async ({ productDbId, locale, name, description }) => {
@@ -328,17 +329,29 @@ export function registerAscProductTools(server: McpServer, userId: string) {
 
       try {
         const asc = await createAscClient(settings);
-        const { data: resp } = await asc.client.post("/inAppPurchaseLocalizations", {
+        const { data: versionsResp } = await asc.client.get(`${ASC_V2}/inAppPurchases/${productDbId}/versions`, {
+          params: { limit: 1 },
+        });
+        const versionId = versionsResp.data?.[0]?.id;
+
+        if (!versionId) {
+          return {
+            content: [
+              {
+                type: "text" as const,
+                text: "This product has no version yet — it may still be provisioning on Apple's side. Try again shortly.",
+              },
+            ],
+          };
+        }
+
+        const { data: resp } = await asc.client.post(`${ASC_V2}/inAppPurchaseLocalizations`, {
           data: {
             type: "inAppPurchaseLocalizations",
-            attributes: {
-              locale,
-              name,
-              description: description ?? "",
-            },
+            attributes: { locale, name, description },
             relationships: {
-              inAppPurchaseV2: {
-                data: { type: "inAppPurchases", id: productDbId },
+              version: {
+                data: { type: "inAppPurchaseVersions", id: versionId },
               },
             },
           },
@@ -348,7 +361,7 @@ export function registerAscProductTools(server: McpServer, userId: string) {
           id: resp.data.id,
           locale: resp.data.attributes?.locale ?? locale,
           name: resp.data.attributes?.name ?? name,
-          description: resp.data.attributes?.description ?? description ?? "",
+          description: resp.data.attributes?.description ?? description,
           state: resp.data.attributes?.state ?? "",
         });
       } catch (err: any) {
