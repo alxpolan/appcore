@@ -8,3 +8,4 @@ import "./asc-gamecenter";
 import "./asc-gamecenter-locs";
 import "./asc-privacy";
 import "./asc-session";
+import "./asc-app-creation";

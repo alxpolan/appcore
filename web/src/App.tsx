@@ -57,6 +57,7 @@ import Onboarding from "./components/Onboarding";
 import SearchModal from "./components/SearchModal";
 import AscConnectCard from "./components/AscConnectCard";
 import type { AuthUser, DashboardData, AppItem, AscApp, VersionSummary } from "./types";
+import { COMMON_LOCALES } from "./components/gamecenter/shared";
 import {
   LayoutDashboard,
   Layers,
@@ -198,9 +199,15 @@ function AppSwitcher({
   const [open, setOpen] = useState(false);
   const [activeBundleId, setLocalBundle] = useState(getActiveBundleId);
   const [importOpen, setImportOpen] = useState(false);
+  const [importMode, setImportMode] = useState<"import" | "create">("import");
   const [ascApps, setAscApps] = useState<AscApp[] | null>(null);
   const [ascLoading, setAscLoading] = useState(false);
   const [importing, setImporting] = useState<string | null>(null);
+  const [createName, setCreateName] = useState("");
+  const [createBundleId, setCreateBundleId] = useState("");
+  const [createSku, setCreateSku] = useState("");
+  const [createLocale, setCreateLocale] = useState("en-US");
+  const [creatingApp, setCreatingApp] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const closeDropdown = useCallback(() => setOpen(false), []);
   useClickOutside(ref, closeDropdown);
@@ -224,6 +231,7 @@ function AppSwitcher({
   const openImport = () => {
     setOpen(false);
     setAscApps(null);
+    setImportMode("import");
     setImportOpen(true);
     loadAscApps();
   };
@@ -231,6 +239,10 @@ function AppSwitcher({
   const closeImport = () => {
     setImportOpen(false);
     setAscApps(null);
+    setCreateName("");
+    setCreateBundleId("");
+    setCreateSku("");
+    setCreateLocale("en-US");
   };
 
   const loadAscApps = async () => {
@@ -273,6 +285,31 @@ function AppSwitcher({
       addToast(`Import failed: ${err.message}`, "error");
     } finally {
       setImporting(null);
+    }
+  };
+
+  const createApp = async () => {
+    setCreatingApp(true);
+    try {
+      const result = await apiPost<{
+        ok: boolean;
+        app: { name: string; bundleId: string };
+      }>("/asc/create", {
+        name: createName.trim(),
+        bundleId: createBundleId.trim(),
+        sku: createSku.trim(),
+        primaryLocale: createLocale,
+      });
+
+      addToast(`"${result.app.name}" created on App Store Connect`, "success");
+      setActiveBundleId(result.app.bundleId);
+      setLocalBundle(result.app.bundleId);
+      refetchApps();
+      closeImport();
+    } catch (err: any) {
+      addToast(`Could not create app: ${err.message}`, "error");
+    } finally {
+      setCreatingApp(false);
     }
   };
 
@@ -352,7 +389,9 @@ function AppSwitcher({
                 <div>
                   <h2 className={`text-lg font-bold ${textPrimary}`}>Add project</h2>
                   <p className="text-sm text-gray-500 dark:text-[#8b93a5] mt-0.5">
-                    Import an app from App Store Connect.
+                    {importMode === "import"
+                      ? "Import an app from App Store Connect."
+                      : "Create a brand new app on App Store Connect."}
                   </p>
                 </div>
                 <button
@@ -362,20 +401,89 @@ function AppSwitcher({
                   <X className="w-4 h-4" />
                 </button>
               </div>
+              <div className="px-6 pt-3 flex gap-1 border-b border-gray-100 dark:border-[#2a2f3d]">
+                <button
+                  onClick={() => setImportMode("import")}
+                  className={`px-3 py-2 text-[13px] font-medium border-b-2 transition-colors ${importMode === "import" ? "border-[#595DD2] text-[#595DD2]" : "border-transparent text-gray-400 dark:text-[#8b93a5] hover:text-gray-600 dark:hover:text-[#c5cbd8]"}`}
+                >
+                  Import existing
+                </button>
+                <button
+                  onClick={() => setImportMode("create")}
+                  className={`px-3 py-2 text-[13px] font-medium border-b-2 transition-colors ${importMode === "create" ? "border-[#595DD2] text-[#595DD2]" : "border-transparent text-gray-400 dark:text-[#8b93a5] hover:text-gray-600 dark:hover:text-[#c5cbd8]"}`}
+                >
+                  Create new
+                </button>
+              </div>
               <div className="px-6 py-5 flex-1 overflow-y-auto">
-                {ascLoading && (
+                {importMode === "create" && (
+                  <div className="flex flex-col gap-3">
+                    <label className="flex flex-col gap-1">
+                      <span className={`text-[12px] font-medium ${textSecondary}`}>App name</span>
+                      <input
+                        value={createName}
+                        onChange={(e) => setCreateName(e.target.value)}
+                        placeholder="e.g. Math Blitz"
+                        className={`w-full px-3 py-[7px] text-[13px] rounded-lg border ${borderDefault} bg-[#fafbfc] dark:bg-[#252b38] ${textPrimary} focus:outline-none focus:border-[#595DD2]`}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className={`text-[12px] font-medium ${textSecondary}`}>Bundle ID</span>
+                      <input
+                        value={createBundleId}
+                        onChange={(e) => setCreateBundleId(e.target.value)}
+                        placeholder="e.g. com.yourcompany.mathblitz"
+                        className={`w-full px-3 py-[7px] text-[13px] font-mono rounded-lg border ${borderDefault} bg-[#fafbfc] dark:bg-[#252b38] ${textPrimary} focus:outline-none focus:border-[#595DD2]`}
+                      />
+                      <span className="text-[11px] text-gray-400 dark:text-[#5c6478]">
+                        Registered automatically if it doesn't exist yet.
+                      </span>
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className={`text-[12px] font-medium ${textSecondary}`}>SKU</span>
+                      <input
+                        value={createSku}
+                        onChange={(e) => setCreateSku(e.target.value)}
+                        placeholder="e.g. yourcompany_mathblitz"
+                        className={`w-full px-3 py-[7px] text-[13px] font-mono rounded-lg border ${borderDefault} bg-[#fafbfc] dark:bg-[#252b38] ${textPrimary} focus:outline-none focus:border-[#595DD2]`}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className={`text-[12px] font-medium ${textSecondary}`}>Primary language</span>
+                      <select
+                        value={createLocale}
+                        onChange={(e) => setCreateLocale(e.target.value)}
+                        className={`w-full px-3 py-[7px] text-[13px] rounded-lg border ${borderDefault} bg-[#fafbfc] dark:bg-[#252b38] ${textPrimary} focus:outline-none focus:border-[#595DD2]`}
+                      >
+                        {COMMON_LOCALES.map((locale) => (
+                          <option key={locale} value={locale}>
+                            {locale}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      onClick={createApp}
+                      disabled={creatingApp || !createName.trim() || !createBundleId.trim() || !createSku.trim()}
+                      className="mt-1 inline-flex items-center justify-center gap-1.5 px-3 py-[8px] rounded-lg text-[13px] font-semibold bg-[#595DD2] text-white hover:bg-[#484CBE] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {creatingApp ? "Creating…" : "Create app"}
+                    </button>
+                  </div>
+                )}
+                {importMode === "import" && ascLoading && (
                   <div className="flex items-center justify-center py-8 gap-2 text-gray-400 dark:text-[#5c6478] text-sm">
                     <div className="spinner" /> Loading…
                   </div>
                 )}
-                {ascApps !== null && unimportedAscApps !== null && unimportedAscApps.length === 0 && (
+                {importMode === "import" && ascApps !== null && unimportedAscApps !== null && unimportedAscApps.length === 0 && (
                   <p className="text-xs text-gray-400 dark:text-[#5c6478] text-center py-6">
                     {ascApps.length === 0
                       ? "No apps found. Check your ASC credentials in Settings."
                       : "All apps are already imported."}
                   </p>
                 )}
-                {unimportedAscApps !== null && unimportedAscApps.length > 0 && (
+                {importMode === "import" && unimportedAscApps !== null && unimportedAscApps.length > 0 && (
                   <div className="flex flex-col gap-2">
                     {unimportedAscApps.map((app) => (
                       <div
