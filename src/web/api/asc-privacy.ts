@@ -1,7 +1,8 @@
-import { prisma, env } from "../../config";
+import { prisma } from "../../config";
 import { bundleAccess } from "../auth";
 import { ascRouter } from "./asc-versions";
 import { handle } from "./asc-shared";
+import { getLiveIrisEnv } from "../../services/apple-web-session";
 import {
   createAppDataUsage,
   dataUsagePurposesUrl,
@@ -63,7 +64,7 @@ ascRouter.get(
 
     let session: ReturnType<typeof resolveIrisSession>;
     try {
-      session = resolveIrisSession(env);
+      session = resolveIrisSession(getLiveIrisEnv());
     } catch (err: any) {
       res.status(400).json({ error: err.message ?? "Apple web session is not configured" });
 
@@ -105,7 +106,7 @@ ascRouter.get(
 
     let session: ReturnType<typeof resolveIrisSession>;
     try {
-      session = resolveIrisSession(env);
+      session = resolveIrisSession(getLiveIrisEnv());
     } catch (err: any) {
       res.status(400).json({ error: err.message ?? "Apple web session is not configured" });
 
@@ -152,7 +153,7 @@ ascRouter.post(
 
     let session: ReturnType<typeof resolveIrisSession>;
     try {
-      session = resolveIrisSession(env);
+      session = resolveIrisSession(getLiveIrisEnv());
     } catch (err: any) {
       res.status(400).json({ error: err.message ?? "Apple web session is not configured" });
 
@@ -189,7 +190,7 @@ ascRouter.delete(
 
     let session: ReturnType<typeof resolveIrisSession>;
     try {
-      session = resolveIrisSession(env);
+      session = resolveIrisSession(getLiveIrisEnv());
     } catch (err: any) {
       res.status(400).json({ error: err.message ?? "Apple web session is not configured" });
 

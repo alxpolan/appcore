@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { env, prisma } from "../../../config";
+import { prisma } from "../../../config";
+import { getLiveIrisEnv } from "../../../services/apple-web-session";
 import {
   createAppDataUsage,
   dataUsagePurposesUrl,
@@ -63,7 +64,7 @@ async function resolveAdamId(bundleId: string): Promise<string> {
 }
 
 function resolveSession(): IrisSession {
-  return resolveIrisSession(env);
+  return resolveIrisSession(getLiveIrisEnv());
 }
 
 export function registerAscPrivacyTools(server: McpServer, _userId: string) {

@@ -30,6 +30,20 @@ export function getIrisTeam(): { teamId: string; teamType: string } {
   };
 }
 
+export function getLiveIrisEnv(): {
+  ASC_ANALYTICS_COOKIES: string;
+  ASC_IRIS_TEAM_ID: string;
+  ASC_IRIS_TEAM_TYPE: string;
+} {
+  const { teamId, teamType } = getIrisTeam();
+
+  return {
+    ASC_ANALYTICS_COOKIES: getAppleSessionCookies(),
+    ASC_IRIS_TEAM_ID: teamId,
+    ASC_IRIS_TEAM_TYPE: teamType,
+  };
+}
+
 export function updateEnvText(text: string, cookies: string): string {
   const lines = text.split("\n");
   let seen = false;
