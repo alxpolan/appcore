@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { prisma } from "../../../config";
+import { AppStoreScraper } from "../../../services/appstore-scraper";
 import {
   appNotFound,
   appNotFoundWithListApps,
@@ -10,6 +11,119 @@ import {
 } from "./shared";
 
 export function registerAppCompetitorsTools(server: McpServer, userId: string) {
+  // @ts-ignore
+  server.registerTool(
+    "add_competitor",
+    {
+      description:
+        "Track another app as a competitor. Scrapes and saves its App Store listing, then links it to your app. " +
+        "Use the App Store search in the Competitors UI or get_competitor_detail-style bundle IDs you already know; " +
+        "there's no competitor search tool yet, so you need the exact bundle ID.",
+      inputSchema: {
+        bundleId: z
+          .string()
+          .optional()
+          .describe("Your app's bundle ID. Uses the user's default app if omitted."),
+        competitorBundleId: z.string().describe("The competitor app's bundle ID to add, e.g. 'com.example.rival'."),
+      },
+    },
+    async ({ bundleId, competitorBundleId }) => {
+      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+
+      if (!resolvedBundleId) {
+        return { content: [{ type: "text", text: mcpToolMessages.noBundleIdProvidedWithDefault }] };
+      }
+
+      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
+
+      if (!app) {
+        return { content: [{ type: "text", text: appNotFoundWithListApps(resolvedBundleId) }] };
+      }
+
+      const scraper = new AppStoreScraper(app.country, undefined, app.bundleId);
+      const competitorId = await scraper.scrapeAndSaveApp(competitorBundleId, false);
+
+      if (!competitorId) {
+        return { content: [{ type: "text", text: `Could not find "${competitorBundleId}" on the App Store.` }] };
+      }
+
+      if (competitorId === app.id) {
+        return { content: [{ type: "text", text: "Cannot add your own app as its own competitor." }] };
+      }
+
+      await prisma.competitorRelation.upsert({
+        where: { appId_competitorId: { appId: app.id, competitorId } },
+        create: { appId: app.id, competitorId },
+        update: {},
+      });
+
+      const competitor = await prisma.app.findUnique({ where: { id: competitorId }, select: { name: true } });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({ ok: true, name: competitor?.name ?? competitorBundleId, competitorBundleId }, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  // @ts-ignore
+  server.registerTool(
+    "remove_competitor",
+    {
+      description: "Stop tracking an app as a competitor. Use get_competitors to find the competitor's bundle ID.",
+      inputSchema: {
+        bundleId: z
+          .string()
+          .optional()
+          .describe("Your app's bundle ID. Uses the user's default app if omitted."),
+        competitorBundleId: z.string().describe("The competitor app's bundle ID to remove, from get_competitors."),
+      },
+    },
+    async ({ bundleId, competitorBundleId }) => {
+      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+
+      if (!resolvedBundleId) {
+        return { content: [{ type: "text", text: mcpToolMessages.noBundleIdProvidedWithDefault }] };
+      }
+
+      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
+
+      if (!app) {
+        return { content: [{ type: "text", text: appNotFoundWithListApps(resolvedBundleId) }] };
+      }
+
+      const competitor = await prisma.app.findUnique({
+        where: { bundleId: competitorBundleId },
+        select: { id: true },
+      });
+
+      if (!competitor) {
+        return { content: [{ type: "text", text: appNotFound(competitorBundleId) }] };
+      }
+
+      const { count } = await prisma.competitorRelation.deleteMany({
+        where: {
+          OR: [
+            { appId: app.id, competitorId: competitor.id },
+            { appId: competitor.id, competitorId: app.id },
+          ],
+        },
+      });
+
+      if (count === 0) {
+        return {
+          content: [{ type: "text", text: `${competitorBundleId} is not tracked as a competitor of ${resolvedBundleId}.` }],
+        };
+      }
+
+      return { content: [{ type: "text", text: JSON.stringify({ ok: true, removed: competitorBundleId }, null, 2) }] };
+    },
+  );
+
   // @ts-ignore
   server.registerTool(
     "bulk_remove_keywords",
