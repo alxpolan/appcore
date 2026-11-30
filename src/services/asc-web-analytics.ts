@@ -10,6 +10,7 @@ import {
   type GroupedWebDayRow,
 } from "./utils/asc-web-timeseries";
 import { WEB_METRICS_TERRITORY } from "./utils/google-ads-mapping";
+import { DESKTOP_CHROME_USER_AGENT } from "./utils/browser-ua";
 
 const TIMESERIES_URL = "https://appstoreconnect.apple.com/analytics/api/v1/data/timeseries";
 const MEASURES = [
@@ -50,8 +51,7 @@ async function postTimeseries(cookies: string, adamId: string, payload: Record<s
           "content-type": "application/json",
           "x-requested-by": "appstoreconnect.apple.com",
           Cookie: cookies,
-          "User-Agent":
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+          "User-Agent": DESKTOP_CHROME_USER_AGENT,
           Referer: `https://appstoreconnect.apple.com/apps/${adamId}/analytics`,
         },
         timeout: 60_000,

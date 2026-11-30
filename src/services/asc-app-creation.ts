@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { prisma } from "../config";
 import http from "./utils/http";
-import { IRIS_BASE_URL } from "./asc-privacy";
+import { IRIS_BASE_URL, IRIS_CSRF_TOKEN } from "./asc-privacy";
 import { WebSessionExpiredError } from "./asc-web-analytics";
+import { DESKTOP_CHROME_USER_AGENT } from "./utils/browser-ua";
+import type { AppStoreConnectClient } from "./appstore-connect";
 
-const IRIS_CREATE_CSRF_TOKEN = "[asc-ui]";
 const IRIS_APPS_REFERER = "https://appstoreconnect.apple.com/apps";
-const DESKTOP_USER_AGENT =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 
 export class AppNameTakenError extends Error {}
 
@@ -89,10 +89,10 @@ export async function createAppOnAppStoreConnect(cookies: string, input: CreateA
       headers: {
         accept: "application/vnd.api+json",
         "content-type": "application/vnd.api+json",
-        "x-csrf-itc": IRIS_CREATE_CSRF_TOKEN,
+        "x-csrf-itc": IRIS_CSRF_TOKEN,
         Referer: IRIS_APPS_REFERER,
         Cookie: cookies,
-        "User-Agent": DESKTOP_USER_AGENT,
+        "User-Agent": DESKTOP_CHROME_USER_AGENT,
       },
       timeout: 60_000,
     });
@@ -128,5 +128,62 @@ export async function createAppOnAppStoreConnect(cookies: string, input: CreateA
     sku: attrs.sku,
     primaryLocale: attrs.primaryLocale,
     storeUrl: attrs.storeUrl ?? null,
+  };
+}
+
+export interface CreateAppForTeamInput {
+  asc: AppStoreConnectClient;
+  cookies: string;
+  teamId: string;
+  name: string;
+  bundleId: string;
+  sku: string;
+  primaryLocale: string;
+}
+
+export interface CreateAppForTeamResult {
+  app: { id: string; name: string; bundleId: string; trackId: string | null; isOwnApp: boolean };
+  storeUrl: string | null;
+}
+
+export async function createAppForTeam(input: CreateAppForTeamInput): Promise<CreateAppForTeamResult> {
+  const existingBundle = await input.asc.findBundleIdResource(input.bundleId);
+
+  if (!existingBundle) await input.asc.createBundleIdResource(input.bundleId, input.name);
+
+  const created = await createAppOnAppStoreConnect(input.cookies, {
+    name: input.name,
+    bundleId: input.bundleId,
+    sku: input.sku,
+    primaryLocale: input.primaryLocale,
+  });
+
+  const app = await prisma.app.upsert({
+    where: { bundleId: created.bundleId },
+    create: {
+      bundleId: created.bundleId,
+      name: created.name,
+      trackId: BigInt(created.id),
+      isOwnApp: true,
+      country: "us",
+      teamId: input.teamId,
+    },
+    update: {
+      name: created.name,
+      trackId: BigInt(created.id),
+      isOwnApp: true,
+      teamId: input.teamId,
+    },
+  });
+
+  return {
+    app: {
+      id: app.id,
+      name: app.name,
+      bundleId: app.bundleId,
+      trackId: app.trackId?.toString() ?? null,
+      isOwnApp: app.isOwnApp,
+    },
+    storeUrl: created.storeUrl,
   };
 }

@@ -2,9 +2,7 @@ import fs from "fs";
 import path from "path";
 import { chromium, type BrowserContext } from "playwright";
 import { env, logger } from "../config";
-
-const DESKTOP_USER_AGENT =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
+import { DESKTOP_CHROME_USER_AGENT } from "./utils/browser-ua";
 
 export const NO_MAILBOX_SESSION_REASON = `No Apple session for ${env.ASC_MAILBOX_PROFILE_DIR} yet — wait for the next automated Apple session refresh.`;
 export const MAILBOX_SESSION_EXPIRED_REASON =
@@ -38,7 +36,7 @@ export async function launchMailboxContext(headless: boolean): Promise<BrowserCo
     headless,
     acceptDownloads: true,
     args: ["--disable-blink-features=AutomationControlled"],
-    ...(headless ? { userAgent: DESKTOP_USER_AGENT } : {}),
+    ...(headless ? { userAgent: DESKTOP_CHROME_USER_AGENT } : {}),
   });
 }
 

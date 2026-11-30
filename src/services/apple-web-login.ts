@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { logger } from "../config";
 import { setAppleSessionCookies } from "./apple-web-session";
 import { syncMailboxSession } from "./asc-invite-acceptor";
+import { DESKTOP_CHROME_USER_AGENT } from "./utils/browser-ua";
 
 export type AppleLoginStage = "password" | "2fa" | "done" | "failed";
 
@@ -156,8 +157,7 @@ async function runLogin(
   try {
     browser = await launcher.launch({ headless: true });
     const context = await browser.newContext({
-      userAgent:
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+      userAgent: DESKTOP_CHROME_USER_AGENT,
       locale: "en-US",
     });
     const page = await context.newPage();

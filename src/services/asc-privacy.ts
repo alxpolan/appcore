@@ -1,5 +1,6 @@
 import http from "./utils/http";
 import { WebSessionExpiredError } from "./asc-web-analytics";
+import { DESKTOP_CHROME_USER_AGENT } from "./utils/browser-ua";
 
 export const IRIS_BASE_URL = "https://appstoreconnect.apple.com/iris/v1";
 export const IRIS_CSRF_TOKEN = "[asc-ui]";
@@ -206,8 +207,7 @@ export async function irisFetch(
           referer: `https://appstoreconnect.apple.com/apps/${adamId}/distribution/privacy`,
           cookies: session.cookies,
         }),
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+        "User-Agent": DESKTOP_CHROME_USER_AGENT,
       },
       timeout: 60_000,
     });

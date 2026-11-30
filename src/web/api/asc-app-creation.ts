@@ -1,6 +1,6 @@
-import { prisma, logger } from "../../config";
+import { logger } from "../../config";
 import { getAppleSessionCookies } from "../../services/apple-web-session";
-import { createAppOnAppStoreConnect } from "../../services/asc-app-creation";
+import { createAppForTeam } from "../../services/asc-app-creation";
 import { ascRouter } from "./asc-versions";
 import { ascClientForUser, handle } from "./asc-shared";
 
@@ -19,7 +19,6 @@ ascRouter.post(
       return;
     }
 
-    const locale = primaryLocale?.trim() || "en-US";
     const cookies = getAppleSessionCookies();
 
     if (!cookies) {
@@ -27,50 +26,19 @@ ascRouter.post(
       return;
     }
 
-    const teamId = req.user!.teamId;
     const asc = await ascClientForUser(req.user!.userId);
-
-    const existingBundle = await asc.findBundleIdResource(bundleId);
-
-    if (!existingBundle) await asc.createBundleIdResource(bundleId, name.trim());
-
-    const created = await createAppOnAppStoreConnect(cookies, {
+    const result = await createAppForTeam({
+      asc,
+      cookies,
+      teamId: req.user!.teamId,
       name: name.trim(),
-      bundleId,
+      bundleId: bundleId.trim(),
       sku: sku.trim(),
-      primaryLocale: locale,
+      primaryLocale: primaryLocale?.trim() || "en-US",
     });
 
-    const app = await prisma.app.upsert({
-      where: { bundleId: created.bundleId },
-      create: {
-        bundleId: created.bundleId,
-        name: created.name,
-        trackId: BigInt(created.id),
-        isOwnApp: true,
-        country: "us",
-        teamId,
-      },
-      update: {
-        name: created.name,
-        trackId: BigInt(created.id),
-        isOwnApp: true,
-        teamId,
-      },
-    });
+    logger.info(`[asc-app-creation] Created "${result.app.name}" (${result.app.bundleId}, ascId ${result.app.trackId})`);
 
-    logger.info(`[asc-app-creation] Created "${created.name}" (${created.bundleId}, ascId ${created.id})`);
-
-    res.json({
-      ok: true,
-      app: {
-        id: app.id,
-        name: app.name,
-        bundleId: app.bundleId,
-        trackId: app.trackId?.toString() ?? null,
-        isOwnApp: app.isOwnApp,
-      },
-      storeUrl: created.storeUrl,
-    });
+    res.json({ ok: true, ...result });
   }),
 );
