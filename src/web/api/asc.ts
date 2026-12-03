@@ -9,3 +9,4 @@ import "./asc-gamecenter-locs";
 import "./asc-privacy";
 import "./asc-session";
 import "./asc-app-creation";
+import "./asc-retention-messages";

@@ -200,6 +200,18 @@ export function toRetentionMessageLocalization(raw: any): RetentionMessageLocali
   };
 }
 
+export function buildRetentionMessageOffersLinkBody(offerIds: readonly string[]) {
+  const ids = offerIds.map((id) => id?.trim()).filter(Boolean);
+
+  if (ids.length === 0) {
+    throw new Error("offerIds must contain at least one retention offer id");
+  }
+
+  return {
+    data: ids.map((id) => ({ type: "retentionOffers", id })),
+  };
+}
+
 export interface RetentionMessageImageInput {
   imageDataUrl?: string;
   imageUrl?: string;

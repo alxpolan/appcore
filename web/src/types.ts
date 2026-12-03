@@ -1171,6 +1171,11 @@ export interface SubscriptionRetentionOffer {
   priceIds: string[];
 }
 
+export interface SubscriptionRetentionMessage {
+  id: string;
+  referenceName: string;
+}
+
 export interface RetentionOfferPrice {
   id: string;
   territory: string | null;

@@ -13,6 +13,7 @@ import {
   textSecondary,
 } from "../../styles";
 import type { SubscriptionRetentionOffer } from "../../types";
+import RetentionMessagePanel from "./RetentionMessagePanel";
 
 interface RetentionPanelProps {
   subscriptionId: string;
@@ -211,7 +212,9 @@ export default function RetentionPanel({ subscriptionId, addToast }: RetentionPa
   }
 
   return (
-    <div className={`rounded-xl border ${borderDefault} overflow-hidden`}>
+    <div className="flex flex-col gap-3">
+      <RetentionMessagePanel subscriptionId={subscriptionId} offers={offers ?? []} addToast={addToast} />
+      <div className={`rounded-xl border ${borderDefault} overflow-hidden`}>
       <div
         className={`flex items-center justify-between px-4 py-3 border-b ${borderDefault} bg-[#fafbfc] dark:bg-[#252b38]`}
       >
@@ -235,7 +238,7 @@ export default function RetentionPanel({ subscriptionId, addToast }: RetentionPa
         offers.length > 0 && (
           <table className="w-full">
             <thead>
-              <tr>
+              <tr className="bg-[#f3f4f6] dark:bg-[#1c2028]">
                 <th className={TH}>Offer</th>
                 <th className={TH}>Length</th>
                 <th className={TH}>Eligibility</th>
@@ -426,6 +429,7 @@ export default function RetentionPanel({ subscriptionId, addToast }: RetentionPa
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

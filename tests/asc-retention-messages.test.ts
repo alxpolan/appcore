@@ -5,6 +5,7 @@ import {
   buildRetentionMessageCreateBody,
   buildRetentionMessageLocalizationCreateBody,
   buildRetentionMessageLocalizationUpdateBody,
+  buildRetentionMessageOffersLinkBody,
   buildRetentionMessagePlacementCreateBody,
   buildRetentionMessageVersionCreateBody,
   resolveRetentionMessageImageFile,
@@ -328,5 +329,23 @@ describe("retention message image upload flow", () => {
       uploadRetentionMessageImage(asc, "app1", { fileName: "banner.png", bytes: Buffer.from([1]) }),
       /asset library/,
     );
+  });
+});
+
+describe("retention message offers link body", () => {
+  it("builds a relationship linkage for the given offer ids", () => {
+    const body = buildRetentionMessageOffersLinkBody(["o1", "o2"]) as any;
+
+    assert.deepEqual(body, {
+      data: [
+        { type: "retentionOffers", id: "o1" },
+        { type: "retentionOffers", id: "o2" },
+      ],
+    });
+  });
+
+  it("rejects empty offer id lists", () => {
+    assert.throws(() => buildRetentionMessageOffersLinkBody([]), /offerIds/);
+    assert.throws(() => buildRetentionMessageOffersLinkBody(["  "]), /offerIds/);
   });
 });
