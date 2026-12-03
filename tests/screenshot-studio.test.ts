@@ -24,6 +24,7 @@ import {
 } from "../src/services/screenshot-studio/style";
 import {
   asFramedMap,
+  normalizeFramedUrls,
   normalizeStudioJobName,
   STUDIO_JOB_NAME_MAX_LENGTH,
 } from "../src/services/screenshot-studio/revisions";
@@ -254,6 +255,20 @@ describe("studio revisions: framed map guard", () => {
     assert.deepEqual(asFramedMap(null), {});
     assert.deepEqual(asFramedMap([]), {});
     assert.deepEqual(asFramedMap("nope"), {});
+  });
+});
+
+describe("studio revisions: framed url normalization", () => {
+  it("prefixes bare filenames with the canonical framed path", () => {
+    assert.deepEqual(normalizeFramedUrls("job1", { "en-US": ["shot01.png"] }), {
+      "en-US": ["/screenshots/job1/framed/en-US/shot01.png"],
+    });
+  });
+
+  it("leaves absolute and remote urls untouched", () => {
+    const framed = { "en-US": ["/screenshots/job1/framed/en-US/a.png", "https://cdn.example.com/a.png"] };
+
+    assert.deepEqual(normalizeFramedUrls("job1", framed), framed);
   });
 });
 

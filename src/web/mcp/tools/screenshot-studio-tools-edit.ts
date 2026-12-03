@@ -2,10 +2,12 @@ import crypto from "crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
+  DEFAULT_STUDIO_STYLE,
   getEffectiveFramed,
   getStudioWorkspace,
   saveStudioWorkspaceDraft,
   normalizeDeviceScale,
+  normalizeHexColor,
   normalizeRotation,
   normalizeStudioOffset,
   normalizeStudioOverlays,
@@ -66,7 +68,7 @@ export function registerScreenshotStudioEditTools(server: McpServer, userId: str
     {
       description:
         "Reposition, resize, or rotate the device frame and/or caption on one screenshot, and/or change its " +
-        "device frame color in the shared Studio draft. No rendering or revision is created. Call save_screenshot_revision explicitly when ready. Only the fields you pass are changed — " +
+        "device frame color or background gradient colors in the shared Studio draft. No rendering or revision is created. Call save_screenshot_revision explicitly when ready. Only the fields you pass are changed — " +
         "everything else (including any overlays already on the shot) is kept as-is. Applies to every locale that " +
         "has this screenshot unless you pass locales. Use get_screenshot_studio_overview first to see the current " +
         "layout and exact basename, list_screenshot_bezels to see valid deviceFrame values, and view_app_screenshot " +
@@ -108,6 +110,14 @@ export function registerScreenshotStudioEditTools(server: McpServer, userId: str
             "Device frame color/file from list_screenshot_bezels (e.g. 'iphone-15-pro-black.png'). Pass an empty " +
               "string to reset to the default frame for this device.",
           ),
+        bgColor1: z
+          .string()
+          .optional()
+          .describe("Background gradient start color as a hex code, e.g. '#667eea'."),
+        bgColor2: z
+          .string()
+          .optional()
+          .describe("Background gradient end color as a hex code, e.g. '#764ba2'. Same as bgColor1 for a flat color."),
       },
     },
     async (args: {
@@ -126,6 +136,8 @@ export function registerScreenshotStudioEditTools(server: McpServer, userId: str
       titleBoxH?: number;
       titleRotation?: number;
       deviceFrame?: string;
+      bgColor1?: string;
+      bgColor2?: string;
     }) => {
       const { jobId, basename, locales } = args;
       const { job, app } = await loadJobWithAccess(userId, jobId);
@@ -146,7 +158,9 @@ export function registerScreenshotStudioEditTools(server: McpServer, userId: str
         args.titleBoxW !== undefined ||
         args.titleBoxH !== undefined ||
         args.titleRotation !== undefined ||
-        args.deviceFrame !== undefined;
+        args.deviceFrame !== undefined ||
+        args.bgColor1 !== undefined ||
+        args.bgColor2 !== undefined;
 
       if (!hasField) {
         return textResult("Provide at least one field to change.");
@@ -171,6 +185,9 @@ export function registerScreenshotStudioEditTools(server: McpServer, userId: str
           if (args.deviceFrame.length === 0) delete next.deviceFrame;
           else next.deviceFrame = args.deviceFrame.slice(0, 120);
         }
+
+        if (args.bgColor1 !== undefined) next.bgColor1 = normalizeHexColor(args.bgColor1, current.bgColor1 ?? DEFAULT_STUDIO_STYLE.bgColor1);
+        if (args.bgColor2 !== undefined) next.bgColor2 = normalizeHexColor(args.bgColor2, current.bgColor2 ?? DEFAULT_STUDIO_STYLE.bgColor2);
 
         return next;
       }, userId);

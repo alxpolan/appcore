@@ -49,6 +49,20 @@ export function asFramedMap(value: unknown): FramedMap {
   return out;
 }
 
+export function normalizeFramedUrls(jobId: string, framed: FramedMap): FramedMap {
+  const out: FramedMap = {};
+
+  for (const [locale, urls] of Object.entries(framed)) {
+    out[locale] = urls.map((url) => {
+      if (url.includes("/") || url.includes(":")) return url;
+
+      return `/screenshots/${jobId}/framed/${locale}/${url}`;
+    });
+  }
+
+  return out;
+}
+
 export type LocaleStylesMap = Record<string, Record<string, Partial<StudioStyle>>>;
 
 const LEGACY_WILDCARD_LOCALE = "*";
@@ -115,7 +129,7 @@ export async function getEffectiveFramed(jobId: string): Promise<EffectiveFramed
   if (!job) throw new Error(`Screenshot job ${jobId} not found`);
 
   if (!job.activeRevisionId) {
-    return { framedByLocale: asFramedMap(job.framedByLocale), revisionId: null, revision: null };
+    return { framedByLocale: normalizeFramedUrls(jobId, asFramedMap(job.framedByLocale)), revisionId: null, revision: null };
   }
 
   const revision = await prisma.screenshotRevision.findFirst({
@@ -123,11 +137,11 @@ export async function getEffectiveFramed(jobId: string): Promise<EffectiveFramed
   });
 
   if (!revision) {
-    return { framedByLocale: asFramedMap(job.framedByLocale), revisionId: null, revision: null };
+    return { framedByLocale: normalizeFramedUrls(jobId, asFramedMap(job.framedByLocale)), revisionId: null, revision: null };
   }
 
   return {
-    framedByLocale: asFramedMap(revision.framedByLocale),
+    framedByLocale: normalizeFramedUrls(jobId, asFramedMap(revision.framedByLocale)),
     revisionId: revision.id,
     revision: {
       id: revision.id,
