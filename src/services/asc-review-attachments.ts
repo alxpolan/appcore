@@ -147,6 +147,16 @@ export async function uploadReviewAttachment(
   return attachmentId;
 }
 
+export function deliveryStateText(value: unknown): string | null {
+  if (typeof value === "string") return value;
+
+  if (typeof value === "object" && value !== null && "state" in value && typeof value.state === "string") {
+    return value.state;
+  }
+
+  return null;
+}
+
 export function toReviewAttachment(raw: any): ReviewAttachment {
   const attributes = raw?.attributes;
 
@@ -162,6 +172,6 @@ export function toReviewAttachment(raw: any): ReviewAttachment {
     id: raw.id,
     fileName: attributes.fileName ?? null,
     fileSize: attributes.fileSize ?? null,
-    assetDeliveryState: attributes.assetDeliveryState ?? null,
+    assetDeliveryState: deliveryStateText(attributes.assetDeliveryState),
   };
 }

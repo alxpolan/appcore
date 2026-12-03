@@ -16,7 +16,7 @@ describe("review screenshot mapping", () => {
       attributes: {
         fileName: "review.png",
         fileSize: 1234,
-        assetDeliveryState: "READY",
+        assetDeliveryState: { state: "COMPLETE", errors: [], warnings: [] },
         imageAsset: {
           templateUrl: "https://example.com/{w}x{h}.{f}",
           width: 640,
@@ -29,7 +29,7 @@ describe("review screenshot mapping", () => {
       id: "s1",
       fileName: "review.png",
       fileSize: 1234,
-      assetDeliveryState: "READY",
+      assetDeliveryState: "COMPLETE",
       imageUrl: "https://example.com/640x360.png",
       width: 640,
       height: 360,
@@ -44,6 +44,7 @@ describe("review screenshot mapping", () => {
 
     assert.equal(screenshot?.imageUrl, null);
     assert.equal(screenshot?.fileSize, null);
+    assert.equal(screenshot?.assetDeliveryState, null);
   });
 
   it("rejects responses missing attributes or id", () => {

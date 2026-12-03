@@ -12,15 +12,28 @@ describe("review attachment mapping", () => {
   it("maps ASC resources to the API shape", () => {
     const attachment = toReviewAttachment({
       id: "a1",
-      attributes: { fileName: "screen-recording.mp4", fileSize: 1024, assetDeliveryState: "READY" },
+      attributes: {
+        fileName: "screen-recording.mp4",
+        fileSize: 1024,
+        assetDeliveryState: { state: "COMPLETE", errors: [], warnings: [] },
+      },
     });
 
     assert.deepEqual(attachment, {
       id: "a1",
       fileName: "screen-recording.mp4",
       fileSize: 1024,
-      assetDeliveryState: "READY",
+      assetDeliveryState: "COMPLETE",
     });
+  });
+
+  it("nulls delivery states without a state string", () => {
+    const attachment = toReviewAttachment({
+      id: "a2",
+      attributes: { fileName: "a.mp4", fileSize: 1, assetDeliveryState: { errors: [], warnings: [] } },
+    });
+
+    assert.equal(attachment.assetDeliveryState, null);
   });
 
   it("rejects responses missing attributes or id", () => {

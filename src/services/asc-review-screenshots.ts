@@ -136,6 +136,16 @@ export async function uploadReviewScreenshot(
   return screenshotId;
 }
 
+export function deliveryStateText(value: unknown): string | null {
+  if (typeof value === "string") return value;
+
+  if (typeof value === "object" && value !== null && "state" in value && typeof value.state === "string") {
+    return value.state;
+  }
+
+  return null;
+}
+
 export function toReviewScreenshot(raw: any): ReviewScreenshot | null {
   if (!raw) return null;
 
@@ -155,7 +165,7 @@ export function toReviewScreenshot(raw: any): ReviewScreenshot | null {
     id: raw.id,
     fileName: attributes.fileName ?? null,
     fileSize: attributes.fileSize ?? null,
-    assetDeliveryState: attributes.assetDeliveryState ?? null,
+    assetDeliveryState: deliveryStateText(attributes.assetDeliveryState),
     imageUrl: asset?.templateUrl
       ? asset.templateUrl
           .replace("{w}", String(asset.width ?? 320))
