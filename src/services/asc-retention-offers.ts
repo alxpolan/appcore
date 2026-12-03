@@ -19,6 +19,9 @@ export const RETENTION_OFFER_PLAN_TYPES = ["MONTHLY", "UPFRONT"] as const;
 
 export type RetentionOfferPlanType = (typeof RETENTION_OFFER_PLAN_TYPES)[number];
 
+export const RETENTION_OFFER_LIST_FIELDS =
+  "referenceName,offerId,duration,offerMode,periodCount,customerEligibilityPaidSubscriptionDurationInMonths,customerEligibilityWaitBetweenOffersInMonths,targetSubscriptionPlanType,prices";
+
 export interface RetentionOfferInput {
   subscriptionId: string;
   referenceName: string;

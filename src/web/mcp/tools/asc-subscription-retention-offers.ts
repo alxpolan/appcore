@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
+  RETENTION_OFFER_LIST_FIELDS,
   buildRetentionOfferBody,
   buildRetentionOfferUpdateBody,
   toRetentionOffer,
@@ -88,8 +89,7 @@ export function registerAscSubscriptionRetentionOfferTools(server: McpServer, us
         const asc = await createAscClient(settings);
         const { data: resp } = await asc.client.get(`/subscriptions/${subscriptionId}/retentionOffers`, {
           params: {
-            "fields[retentionOffers]":
-              "referenceName,offerId,duration,offerMode,periodCount,customerEligibilityPaidSubscriptionDurationInMonths,customerEligibilityWaitBetweenOffersInMonths,targetSubscriptionPlanType",
+            "fields[retentionOffers]": RETENTION_OFFER_LIST_FIELDS,
             limit: 200,
           },
         });

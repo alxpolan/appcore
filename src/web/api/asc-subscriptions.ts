@@ -2,6 +2,7 @@ import { ascClientForUser, handle } from "./asc-shared";
 import { fetchSubscriptionPrices } from "../../services/asc-subscription-prices";
 import { buildIntroductoryOfferBody, toIntroductoryOffer } from "../../services/asc-introductory-offers";
 import {
+  RETENTION_OFFER_LIST_FIELDS,
   buildRetentionOfferBody,
   buildRetentionOfferUpdateBody,
   toRetentionOffer,
@@ -552,8 +553,7 @@ ascRouter.get(
     const asc = await ascClientForUser(req.user!.userId);
     const { data: resp } = await asc.client.get(`/subscriptions/${id}/retentionOffers`, {
       params: {
-        "fields[retentionOffers]":
-          "referenceName,offerId,duration,offerMode,periodCount,customerEligibilityPaidSubscriptionDurationInMonths,customerEligibilityWaitBetweenOffersInMonths,targetSubscriptionPlanType",
+        "fields[retentionOffers]": RETENTION_OFFER_LIST_FIELDS,
         limit: 200,
       },
     });

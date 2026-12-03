@@ -136,13 +136,14 @@ export function registerAscSubscriptionRetentionMessageAssignmentTools(server: M
         const asc = await createAscClient(settings);
         const { data: resp } = await asc.client.get(`/subscriptions/${subscriptionId}/retentionMessageOffers`, {
           params: {
-            "fields[retentionOffers]":
-              "referenceName,offerId,duration,offerMode,periodCount,customerEligibilityPaidSubscriptionDurationInMonths,customerEligibilityWaitBetweenOffersInMonths,targetSubscriptionPlanType",
+            "fields[retentionOffers]": RETENTION_OFFER_LIST_FIELDS,
             limit: 10,
           },
         });
 
-        const { toRetentionOffer } = await import("../../../services/asc-retention-offers.js");
+        const { RETENTION_OFFER_LIST_FIELDS, toRetentionOffer } = await import(
+          "../../../services/asc-retention-offers.js"
+        );
 
         return json((resp.data ?? []).map(toRetentionOffer));
       } catch (err: any) {

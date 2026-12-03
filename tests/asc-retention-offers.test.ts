@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  RETENTION_OFFER_LIST_FIELDS,
   buildRetentionOfferBody,
   buildRetentionOfferUpdateBody,
   toRetentionOffer,
@@ -192,5 +193,28 @@ describe("retention offer mapping", () => {
       () => toRetentionOffer({ id: "o1", attributes: { referenceName: "Save" }, relationships: {} }),
       /offerId/,
     );
+  });
+});
+
+describe("retention offer list fields", () => {
+  it("requests the prices relationship so linked price IDs are returned", () => {
+    const fields = RETENTION_OFFER_LIST_FIELDS.split(",");
+
+    assert.ok(fields.includes("prices"));
+  });
+
+  it("requests every attribute the mapper requires", () => {
+    const fields = RETENTION_OFFER_LIST_FIELDS.split(",");
+
+    for (const field of [
+      "referenceName",
+      "offerId",
+      "duration",
+      "offerMode",
+      "periodCount",
+      "customerEligibilityPaidSubscriptionDurationInMonths",
+    ]) {
+      assert.ok(fields.includes(field), `list fields missing ${field}`);
+    }
   });
 });
