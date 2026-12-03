@@ -425,4 +425,96 @@ export function registerAscWriteTools(server: McpServer, userId: string) {
       }
     },
   );
+
+  // @ts-ignore
+  server.registerTool(
+    "create_app_version",
+    {
+      description:
+        "Create a new App Store Connect version for an app to prepare the next release's metadata, localizations and screenshots. " +
+        "Omit versionString to reuse the current editable version, or auto-create the next patch version from the live version when none exists. " +
+        "Use list_app_versions to see existing versions.",
+      inputSchema: {
+        bundleId: z
+          .string()
+          .optional()
+          .describe("App bundle ID (e.g. 'com.example.myapp'). Uses the user's default app if omitted."),
+        versionString: z
+          .string()
+          .optional()
+          .describe(
+            "Version string of numbers separated by dots, e.g. '2.4'. Omit to reuse the editable version or auto-bump the live version's patch number.",
+          ),
+        releaseType: z
+          .enum(["MANUAL", "AFTER_APPROVAL"])
+          .optional()
+          .describe("Release type for an explicit versionString. Auto-created versions use MANUAL."),
+      },
+    },
+    async ({ bundleId, versionString, releaseType }) => {
+      const { settings, resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+
+      if (!hasAscCredentials(settings)) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: mcpToolMessages.appStoreConnectCredentialsNotConfigured,
+            },
+          ],
+        };
+      }
+
+      try {
+        const asc = await createAscClient(settings);
+        const ascAppId = await resolveAscAppId(asc, settings, resolvedBundleId);
+
+        if (!ascAppId) {
+          return {
+            content: [{ type: "text", text: couldNotResolveAscAppId(resolvedBundleId) }],
+          };
+        }
+
+        const requested = versionString?.trim();
+
+        if (requested !== undefined && !/^\d+(\.\d+){0,2}$/.test(requested)) {
+          return {
+            content: [
+              {
+                type: "text",
+                text: `Invalid versionString "${versionString}". Use numbers separated by dots, e.g. '2.4'.`,
+              },
+            ],
+          };
+        }
+
+        const version = requested
+          ? await asc.createNewVersion(ascAppId, requested, releaseType ?? "MANUAL")
+          : await asc.getOrCreateEditableVersion(ascAppId);
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                {
+                  id: version.id,
+                  versionString: version.attributes.versionString,
+                  appStoreState: version.attributes.appStoreState,
+                  platform: version.attributes.platform,
+                  releaseType: version.attributes.releaseType,
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      } catch (err: any) {
+        return {
+          content: [{ type: "text", text: `ASC error: ${err?.message ?? String(err)}` }],
+        };
+      }
+    },
+  );
 }
