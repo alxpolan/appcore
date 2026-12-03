@@ -391,7 +391,7 @@ ascRouter.get(
           : [];
 
         res.json({
-          appId: cached.ascAppId,
+          appId: req.bundleApp!.id,
           appName: cached.appName,
           bundleId: cached.bundleId,
           primaryLocale,
@@ -493,7 +493,7 @@ ascRouter.get(
     }
 
     res.json({
-      appId: app.id,
+      appId: req.bundleApp!.id,
       appName: app.attributes.name,
       bundleId: app.attributes.bundleId,
       primaryLocale: app.attributes.primaryLocale,
