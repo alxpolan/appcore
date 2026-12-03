@@ -1480,7 +1480,7 @@ function DetailView({ sub, group, bundleId, onBack, onUpdated, onDeleted, addToa
         <span className={textMuted}>/</span>
         <span className={`font-medium ${textPrimary} truncate`}>{sub.name}</span>
       </div>
-      <div className="max-w-[800px] mx-auto">
+      <div className="max-w-[880px] mx-auto">
       <div className="flex items-end justify-between mt-6 mb-6 gap-4">
         <div className="min-w-0">
           <h1 className={`text-2xl font-semibold tracking-tight ${textPrimary} truncate`}>{sub.name}</h1>
