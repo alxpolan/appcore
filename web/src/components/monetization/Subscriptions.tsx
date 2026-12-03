@@ -8,7 +8,6 @@ import {
   Check,
   Globe,
   DollarSign,
-  ArrowLeft,
   MoreHorizontal,
   Paperclip,
   FileText,
@@ -42,7 +41,8 @@ import type {
   SubscriptionPricePoint,
   SubscriptionReviewScreenshot,
 } from "../../types";
-import { territoryFlagSrc } from "../../utils/territoryFlags";
+import { territoryFlagSrc, territoryName } from "../../utils/territoryFlags";
+import { getLocaleName } from "../../utils/localeUtils";
 import { StatusBadge } from "../StatusBadge";
 import SmartPricingModal from "./SmartPricingModal";
 import TrialPanel from "./TrialPanel";
@@ -320,7 +320,7 @@ function LocalizationsPanel({ subscriptionId, addToast }: { subscriptionId: stri
       ) : (
         <table className="w-full">
           <thead>
-            <tr>
+            <tr className="bg-[#f3f4f6] dark:bg-[#1c2028]">
               <th className={TH}>Locale</th>
               <th className={TH}>Name</th>
               <th className={TH}>Description</th>
@@ -332,8 +332,8 @@ function LocalizationsPanel({ subscriptionId, addToast }: { subscriptionId: stri
               editingId === loc.id ? (
                 <tr key={loc.id} className="border-t border-[#f3f4f6] dark:border-[#2a2f3d]">
                   <td className={TD}>
-                    <span className={`text-[11px] font-mono font-semibold ${textSecondary} uppercase`}>
-                      {loc.locale}
+                    <span className={`text-[13px] font-medium ${textPrimary}`}>
+                      {getLocaleName(loc.locale)}
                     </span>
                   </td>
                   <td className={TD}>
@@ -374,8 +374,8 @@ function LocalizationsPanel({ subscriptionId, addToast }: { subscriptionId: stri
                   className="group border-t border-[#f3f4f6] dark:border-[#2a2f3d] hover:bg-[#fafbfc] dark:hover:bg-[#252b38] transition-colors"
                 >
                   <td className={TD}>
-                    <span className={`text-[11px] font-mono font-semibold ${textSecondary} uppercase`}>
-                      {loc.locale}
+                    <span className={`text-[13px] font-medium ${textPrimary}`}>
+                      {getLocaleName(loc.locale)}
                     </span>
                   </td>
                   <td className={`${TD} font-medium ${textPrimary}`}>{loc.name}</td>
@@ -584,7 +584,7 @@ function GroupLocalizationsPanel({ groupId, addToast }: { groupId: string; addTo
       ) : (
         <table className="w-full">
           <thead>
-            <tr>
+            <tr className="bg-[#f3f4f6] dark:bg-[#1c2028]">
               <th className={TH}>Locale</th>
               <th className={TH}>Display Name</th>
               <th className={TH}>Custom App Name</th>
@@ -596,8 +596,8 @@ function GroupLocalizationsPanel({ groupId, addToast }: { groupId: string; addTo
               editingId === loc.id ? (
                 <tr key={loc.id} className="border-t border-[#f3f4f6] dark:border-[#2a2f3d]">
                   <td className={TD}>
-                    <span className={`text-[11px] font-mono font-semibold ${textSecondary} uppercase`}>
-                      {loc.locale}
+                    <span className={`text-[13px] font-medium ${textPrimary}`}>
+                      {getLocaleName(loc.locale)}
                     </span>
                   </td>
                   <td className={TD}>
@@ -638,8 +638,8 @@ function GroupLocalizationsPanel({ groupId, addToast }: { groupId: string; addTo
                   className="group border-t border-[#f3f4f6] dark:border-[#2a2f3d] hover:bg-[#fafbfc] dark:hover:bg-[#252b38] transition-colors"
                 >
                   <td className={TD}>
-                    <span className={`text-[11px] font-mono font-semibold ${textSecondary} uppercase`}>
-                      {loc.locale}
+                    <span className={`text-[13px] font-medium ${textPrimary}`}>
+                      {getLocaleName(loc.locale)}
                     </span>
                   </td>
                   <td className={`${TD} font-medium ${textPrimary}`}>{loc.name}</td>
@@ -933,7 +933,7 @@ function PricingPanel({ subscriptionId, addToast }: { subscriptionId: string; ad
       ) : (
         <table className="w-full">
           <thead>
-            <tr>
+            <tr className="bg-[#f3f4f6] dark:bg-[#1c2028]">
               <th className={TH}>Territory</th>
               <th className={TH}>Currency</th>
               <th className={TH}>Customer Price</th>
@@ -958,7 +958,7 @@ function PricingPanel({ subscriptionId, addToast }: { subscriptionId: string; ad
                       }}
                     />
                   )}
-                  {p.territory}
+                  {territoryName(p.territory)}
                 </span>
               );
 
@@ -966,7 +966,7 @@ function PricingPanel({ subscriptionId, addToast }: { subscriptionId: string; ad
                 const selectedEditPP = editPricePoints?.find((pp) => pp.id === editSelectedPP);
                 return (
                   <tr key={p.id} className="border-t border-[#f3f4f6] dark:border-[#2a2f3d]">
-                    <td className={`${TD} font-mono font-medium ${textPrimary}`}>
+                    <td className={`${TD} font-medium ${textPrimary}`}>
                       {p.territory ? territoryCell : "—"}
                     </td>
                     <td className={`${TD} ${textSecondary}`}>{p.currency ?? "—"}</td>
@@ -1017,7 +1017,7 @@ function PricingPanel({ subscriptionId, addToast }: { subscriptionId: string; ad
                   key={p.id}
                   className="group border-t border-[#f3f4f6] dark:border-[#2a2f3d] hover:bg-[#fafbfc] dark:hover:bg-[#252b38] transition-colors"
                 >
-                  <td className={`${TD} font-mono font-medium ${textPrimary}`}>{p.territory ? territoryCell : "—"}</td>
+                  <td className={`${TD} font-medium ${textPrimary}`}>{p.territory ? territoryCell : "—"}</td>
                   <td className={`${TD} ${textSecondary}`}>{p.currency ?? "—"}</td>
                   <td className={`${TD} font-semibold ${textPrimary}`}>
                     {p.customerPrice != null ? `${p.currency ?? ""} ${p.customerPrice}` : "—"}
@@ -1460,38 +1460,43 @@ function DetailView({ sub, group, bundleId, onBack, onUpdated, onDeleted, addToa
   ];
 
   return (
-    <div className="max-w-[1440px] mx-auto">
-      <div className="flex items-start justify-between mb-6 gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            onClick={onBack}
-            className={`p-2 rounded-xl border ${borderDefault} ${textSecondary} hover:text-[#111827] dark:hover:text-[#e8eaf0] hover:border-[#595DD2] transition-all shrink-0`}
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div className="min-w-0 flex items-center gap-2">
-            <h1 className={`text-2xl font-semibold tracking-tight ${textPrimary} truncate`}>{sub.name}</h1>
-            {!editing && (
-              <button
-                onClick={() => setEditing(true)}
-                className={`p-1.5 rounded-lg ${textMuted} hover:text-[#595DD2] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-all`}
-              >
-                <Pencil className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+    <>
+      <div
+        className={`sticky top-[-16px] sm:top-[-24px] z-20 -mt-4 sm:-mt-6 -mx-4 sm:-mx-7 px-4 sm:px-7 flex items-center gap-2 text-[14px] py-3 bg-[#fafbfc] dark:bg-[#1c2028] border-b ${borderDefault} min-w-0 ${textSecondary}`}
+      >
+        <button
+          onClick={onBack}
+          className="hover:text-[#111827] dark:hover:text-[#e8eaf0] transition-colors shrink-0"
+        >
+          Subscriptions
+        </button>
+        <span className={textMuted}>/</span>
+        <button
+          onClick={onBack}
+          className="hover:text-[#111827] dark:hover:text-[#e8eaf0] transition-colors truncate"
+        >
+          {group.referenceName}
+        </button>
+        <span className={textMuted}>/</span>
+        <span className={`font-medium ${textPrimary} truncate`}>{sub.name}</span>
+      </div>
+      <div className="max-w-[800px] mx-auto">
+      <div className="flex items-end justify-between mt-6 mb-6 gap-4">
+        <div className="min-w-0">
+          <h1 className={`text-2xl font-semibold tracking-tight ${textPrimary} truncate`}>{sub.name}</h1>
         </div>
         {!editing && (
-          <div className="flex gap-2 shrink-0">
-            <button onClick={() => setEditing(true)} className={btnPrimary}>
-              <Pencil className="w-3.5 h-3.5" /> Edit
-            </button>
+          <div className="flex items-center gap-1 shrink-0">
             <button
               onClick={handleDelete}
               disabled={deleting}
-              className={`inline-flex items-center gap-1.5 px-3 py-[7px] rounded-xl border ${borderDefault} text-[13px] font-medium text-red-500 hover:border-red-300 dark:hover:border-red-800 transition-all disabled:opacity-50`}
+              className="inline-flex items-center gap-1.5 px-3 py-[7px] rounded-xl text-[13px] font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all disabled:opacity-50"
             >
               {deleting ? <div className="spinner !w-3.5 !h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
+              Delete
+            </button>
+            <button onClick={() => setEditing(true)} className={btnPrimary}>
+              <Pencil className="w-3.5 h-3.5" /> Edit
             </button>
           </div>
         )}
@@ -1612,7 +1617,8 @@ function DetailView({ sub, group, bundleId, onBack, onUpdated, onDeleted, addToa
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -1827,7 +1833,7 @@ function GroupTable({
 
       <table className="w-full">
         <thead>
-          <tr>
+          <tr className="bg-[#f3f4f6] dark:bg-[#1c2028]">
             <th className={TH}>Product</th>
             <th className={TH}>Status</th>
             <th className={TH}>Period</th>

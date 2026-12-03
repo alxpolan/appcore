@@ -13,7 +13,7 @@ import {
   textSecondary,
 } from "../../styles";
 import type { SubscriptionIntroductoryOffer } from "../../types";
-import { territoryFlagSrc } from "../../utils/territoryFlags";
+import { territoryFlagSrc, territoryName } from "../../utils/territoryFlags";
 
 interface TrialPanelProps {
   subscriptionId: string;
@@ -74,7 +74,7 @@ function TerritoryCell({ territory }: { territory: string | null }) {
           }}
         />
       )}
-      {territory}
+      {territoryName(territory)}
     </span>
   );
 }
@@ -217,7 +217,7 @@ export default function TrialPanel({ subscriptionId, addToast }: TrialPanelProps
         offers.length > 0 && (
           <table className="w-full">
             <thead>
-              <tr>
+              <tr className="bg-[#f3f4f6] dark:bg-[#1c2028]">
                 <th className={TH}>Offer</th>
                 <th className={TH}>Length</th>
                 <th className={TH}>Territory</th>
@@ -239,7 +239,7 @@ export default function TrialPanel({ subscriptionId, addToast }: TrialPanelProps
                   <td className={`${TD} font-medium ${textPrimary}`}>
                     {formatLength(offer.duration, offer.numberOfPeriods)}
                   </td>
-                  <td className={`${TD} font-mono font-medium ${textPrimary}`}>
+                  <td className={`${TD} font-medium ${textPrimary}`}>
                     <TerritoryCell territory={offer.territory} />
                   </td>
                   <td className={`${TD} ${textSecondary}`}>{formatDateRange(offer.startDate, offer.endDate)}</td>

@@ -269,7 +269,7 @@ export default function WinBackPanel({ subscriptionId, addToast }: WinBackPanelP
         offers.length > 0 && (
           <table className="w-full">
             <thead>
-              <tr>
+              <tr className="bg-[#f3f4f6] dark:bg-[#1c2028]">
                 <th className={TH}>Offer</th>
                 <th className={TH}>Length</th>
                 <th className={TH}>Eligibility</th>

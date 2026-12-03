@@ -1,3 +1,4 @@
+import { CheckCircle2 } from "lucide-react";
 import { badgeOutline } from "../styles";
 
 const STATE_SHORT: Record<string, string> = {
@@ -20,5 +21,10 @@ export function StatusBadge({ state }: { state: string }) {
   const isWarning = state === "MISSING_METADATA";
   const variant = isApproved ? "success_tonal" : isError ? "danger_tonal" : isWarning ? "warning_tonal" : "info_tonal";
 
-  return <span className={badgeOutline(variant)}>{label}</span>;
+  return (
+    <span className={`${badgeOutline(variant)} gap-1`}>
+      {isApproved && <CheckCircle2 className="w-3 h-3" />}
+      {label}
+    </span>
+  );
 }

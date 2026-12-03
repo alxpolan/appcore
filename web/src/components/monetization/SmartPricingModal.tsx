@@ -13,7 +13,7 @@ import {
   textSecondary,
 } from "../../styles";
 import type { SmartPriceRow } from "../../types";
-import { territoryFlagSrc } from "../../utils/territoryFlags";
+import { territoryFlagSrc, territoryName } from "../../utils/territoryFlags";
 
 interface BasePricePoint {
   id: string;
@@ -266,7 +266,7 @@ export default function SmartPricingModal({
                           disabled={!r.changed || applying}
                         />
                       </td>
-                      <td className={`${TD} font-mono font-medium ${textPrimary}`}>
+                      <td className={`${TD} font-medium ${textPrimary}`}>
                         <span className="flex items-center gap-1.5">
                           {territoryFlagSrc(r.territory) != null && (
                             <img
@@ -280,7 +280,7 @@ export default function SmartPricingModal({
                               }}
                             />
                           )}
-                          {r.territory}
+                          {territoryName(r.territory)}
                         </span>
                       </td>
                       <td className={`${TD} ${textSecondary} tabular-nums`}>×{r.multiplier.toFixed(2)}</td>

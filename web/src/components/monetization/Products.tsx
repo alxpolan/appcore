@@ -30,7 +30,8 @@ import {
   textSecondary,
 } from "../../styles";
 import type { ProductItem, ProductLocalization, ProductPrice, ProductPricePoint } from "../../types";
-import { territoryFlagSrc } from "../../utils/territoryFlags";
+import { territoryFlagSrc, territoryName } from "../../utils/territoryFlags";
+import { getLocaleName } from "../../utils/localeUtils";
 import { StatusBadge } from "../StatusBadge";
 import SmartPricingModal from "./SmartPricingModal";
 
@@ -277,7 +278,7 @@ function LocalizationsPanel({ productId, addToast }: { productId: string; addToa
       ) : (
         <table className="w-full">
           <thead>
-            <tr>
+            <tr className="bg-[#f3f4f6] dark:bg-[#1c2028]">
               <th className={TH}>Locale</th>
               <th className={TH}>Name</th>
               <th className={TH}>Description</th>
@@ -289,8 +290,8 @@ function LocalizationsPanel({ productId, addToast }: { productId: string; addToa
               editingId === loc.id ? (
                 <tr key={loc.id} className="border-t border-[#f3f4f6] dark:border-[#2a2f3d]">
                   <td className={TD}>
-                    <span className={`text-[11px] font-mono font-semibold ${textSecondary} uppercase`}>
-                      {loc.locale}
+                    <span className={`text-[13px] font-medium ${textPrimary}`}>
+                      {getLocaleName(loc.locale)}
                     </span>
                   </td>
                   <td className={TD}>
@@ -331,8 +332,8 @@ function LocalizationsPanel({ productId, addToast }: { productId: string; addToa
                   className="group border-t border-[#f3f4f6] dark:border-[#2a2f3d] hover:bg-[#fafbfc] dark:hover:bg-[#252b38] transition-colors"
                 >
                   <td className={TD}>
-                    <span className={`text-[11px] font-mono font-semibold ${textSecondary} uppercase`}>
-                      {loc.locale}
+                    <span className={`text-[13px] font-medium ${textPrimary}`}>
+                      {getLocaleName(loc.locale)}
                     </span>
                   </td>
                   <td className={`${TD} font-medium ${textPrimary}`}>{loc.name}</td>
@@ -608,7 +609,7 @@ function PricingPanel({ productId, addToast }: { productId: string; addToast: Pr
       ) : (
         <table className="w-full">
           <thead>
-            <tr>
+            <tr className="bg-[#f3f4f6] dark:bg-[#1c2028]">
               <th className={TH}>Territory</th>
               <th className={TH}>Currency</th>
               <th className={TH}>Customer Price</th>
@@ -632,7 +633,7 @@ function PricingPanel({ productId, addToast }: { productId: string; addToast: Pr
                       }}
                     />
                   )}
-                  {p.territory}
+                  {territoryName(p.territory)}
                 </span>
               );
 
@@ -640,7 +641,7 @@ function PricingPanel({ productId, addToast }: { productId: string; addToast: Pr
                 const selectedEditPP = editPricePoints?.find((pp) => pp.id === editSelectedPP);
                 return (
                   <tr key={p.id} className="border-t border-[#f3f4f6] dark:border-[#2a2f3d]">
-                    <td className={`${TD} font-mono font-medium ${textPrimary}`}>
+                    <td className={`${TD} font-medium ${textPrimary}`}>
                       {p.territory ? territoryCell : "—"}
                     </td>
                     <td className={`${TD} ${textSecondary}`}>{p.currency ?? "—"}</td>
@@ -690,7 +691,7 @@ function PricingPanel({ productId, addToast }: { productId: string; addToast: Pr
                   key={p.id}
                   className="group border-t border-[#f3f4f6] dark:border-[#2a2f3d] hover:bg-[#fafbfc] dark:hover:bg-[#252b38] transition-colors"
                 >
-                  <td className={`${TD} font-mono font-medium ${textPrimary}`}>{p.territory ? territoryCell : "—"}</td>
+                  <td className={`${TD} font-medium ${textPrimary}`}>{p.territory ? territoryCell : "—"}</td>
                   <td className={`${TD} ${textSecondary}`}>{p.currency ?? "—"}</td>
                   <td className={`${TD} font-semibold ${textPrimary}`}>
                     {p.customerPrice != null ? `${p.currency ?? ""} ${p.customerPrice}` : "—"}
@@ -1218,7 +1219,7 @@ export default function MonetizationProducts({ addToast }: Props) {
         <div className={`${cardCls} overflow-hidden !p-0`}>
           <table className="w-full">
             <thead>
-              <tr>
+              <tr className="bg-[#f3f4f6] dark:bg-[#1c2028]">
                 <th className={TH}>Product</th>
                 <th className={TH}>Type</th>
                 <th className={TH}>Status</th>
