@@ -6,6 +6,7 @@ import {
   toRetentionMessage,
   uploadRetentionMessageImage,
 } from "../../../services/asc-retention-messages";
+import { RETENTION_OFFER_LIST_FIELDS } from "../../../services/asc-retention-offers";
 import { couldNotResolveAscAppId, createAscClient, getSettingsWithBundleId, hasAscCredentials } from "./shared";
 import { ascError, credentialsMissing, invalidInput, json } from "./asc-subscription-retention-messages-core";
 
@@ -141,9 +142,7 @@ export function registerAscSubscriptionRetentionMessageAssignmentTools(server: M
           },
         });
 
-        const { RETENTION_OFFER_LIST_FIELDS, toRetentionOffer } = await import(
-          "../../../services/asc-retention-offers.js"
-        );
+        const { toRetentionOffer } = await import("../../../services/asc-retention-offers.js");
 
         return json((resp.data ?? []).map(toRetentionOffer));
       } catch (err: any) {
