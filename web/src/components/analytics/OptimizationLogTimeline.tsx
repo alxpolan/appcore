@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, Minimize2, Plus, Trash2 } from "lucide-react";
 import { apiDelete, apiPost, apiPut } from "../../hooks/useApi";
@@ -84,7 +84,32 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [saving, setSaving] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [paneRect, setPaneRect] = useState<{ top: number; left: number; right: number; bottom: number } | null>(null);
   const isDark = useDarkMode();
+
+  useLayoutEffect(() => {
+    if (!fullscreen) return;
+
+    const measure = () => {
+      const main = document.querySelector("main");
+
+      if (!main) return;
+
+      const rect = main.getBoundingClientRect();
+
+      setPaneRect({
+        top: rect.top,
+        left: rect.left,
+        right: window.innerWidth - rect.right,
+        bottom: window.innerHeight - rect.bottom,
+      });
+    };
+
+    measure();
+    window.addEventListener("resize", measure);
+
+    return () => window.removeEventListener("resize", measure);
+  }, [fullscreen]);
 
   const { start: domainStart, end: domainEnd, ticks } = useMemo(() => buildDomain(entries), [entries]);
   const todayPct = pct(new Date(), domainStart, domainEnd);
@@ -315,14 +340,12 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
 
   if (fullscreen) {
     return createPortal(
-      <div className="fixed inset-0 z-[100] flex items-start justify-center p-6 overflow-auto">
-        <div className="absolute inset-0 bg-black/40 dark:bg-black/60" onClick={() => setFullscreen(false)} />
-        <div
-          className={`relative w-full max-w-[1600px] bg-white dark:bg-[#1c2028] border ${borderDefault} rounded-2xl shadow-2xl overflow-hidden`}
-        >
-          {header}
-          {body}
-        </div>
+      <div
+        className="fixed z-40 bg-white dark:bg-[#0f1117] flex flex-col"
+        style={paneRect ? paneRect : { inset: 0 }}
+      >
+        {header}
+        <div className="flex-1 overflow-auto">{body}</div>
       </div>,
       document.body,
     );
