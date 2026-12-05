@@ -52,7 +52,7 @@ export function isConfigured(): boolean {
 }
 
 function newClient(): ImapFlow {
-  return new ImapFlow({
+  const client = new ImapFlow({
     host: env.ASC_MAILBOX_IMAP_HOST!,
     port: env.ASC_MAILBOX_IMAP_PORT,
     secure: true,
@@ -62,6 +62,12 @@ function newClient(): ImapFlow {
     },
     logger: false,
   });
+
+  client.on("error", (err) => {
+    logger.error("[asc-mailbox] IMAP connection error", { err });
+  });
+
+  return client;
 }
 
 export async function fetchNewInvites(): Promise<AscInviteEmail[]> {

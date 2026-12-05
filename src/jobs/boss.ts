@@ -191,7 +191,7 @@ export class BossScheduler {
     await this.boss.work(REFRESH_ASC_WEB_SESSION_QUEUE, refreshAscWebSessionHandler);
 
     if (refreshAscWebSessionConfigured()) {
-      await this.boss.schedule(REFRESH_ASC_WEB_SESSION_QUEUE, "0 4 * * *", {}, { tz: "Europe/Berlin" });
+      await this.boss.schedule(REFRESH_ASC_WEB_SESSION_QUEUE, "0 */6 * * *", {}, { tz: "Europe/Berlin" });
     } else {
       logger.info(
         `[BOSS] ${REFRESH_ASC_WEB_SESSION_QUEUE} not scheduled — ASC_WEB_LOGIN_* or TWILIO_* not configured`,

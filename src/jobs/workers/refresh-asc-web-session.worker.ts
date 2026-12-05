@@ -1,6 +1,7 @@
 import type { Job } from "pg-boss";
 import { env, logger } from "../../config";
 import { startAppleLogin, getAppleLogin, cancelAppleLogin } from "../../services/apple-web-login";
+import { checkAppleSession, clearSessionCache } from "../../services/apple-web-session";
 import { waitForAppleCode, isConfigured as twilioIsConfigured } from "../../services/twilio-2fa";
 
 export const QUEUE_NAME = "refresh-asc-web-session";
@@ -17,6 +18,15 @@ export async function handler([job]: Job<Record<string, never>>[]): Promise<void
 
   if (!isConfigured()) {
     logger.info(`[BOSS] "${QUEUE_NAME}" job ${job.id}: skipped — ASC_WEB_LOGIN_* or TWILIO_* not configured`);
+
+    return;
+  }
+
+  clearSessionCache();
+  const status = await checkAppleSession();
+
+  if (status.valid) {
+    logger.info(`[BOSS] "${QUEUE_NAME}" job ${job.id}: skipped — Apple session is still valid`);
 
     return;
   }
