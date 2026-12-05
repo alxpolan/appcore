@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Maximize2, Minimize2, Plus, Trash2 } from "lucide-react";
 import { apiDelete, apiPost, apiPut } from "../../hooks/useApi";
 import { useDarkMode } from "../../hooks/useDarkMode";
 import { borderDefault, btnPrimSm, btnSecSm, inputCls, textMuted, textPrimary, textSecondary } from "../../styles";
@@ -82,6 +83,7 @@ interface Props {
 export default function OptimizationLogTimeline({ bundleId, entries, onEntriesChange, addToast }: Props) {
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const isDark = useDarkMode();
 
   const { start: domainStart, end: domainEnd, ticks } = useMemo(() => buildDomain(entries), [entries]);
@@ -176,17 +178,27 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
     }
   };
 
-  return (
-    <div
-      className={`bg-white dark:bg-[#1c2028] border ${borderDefault} rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2)] mb-5`}
-    >
-      <div className="px-5 py-4 border-b border-[#f3f4f6] dark:border-[#2a2f3d]">
+  const header = (
+    <div className="px-5 py-4 border-b border-[#f3f4f6] dark:border-[#2a2f3d] flex items-center justify-between gap-3">
+      <div>
         <div className={`text-[16px] font-semibold ${textPrimary}`}>Change Log</div>
         <p className={`text-[12px] ${textMuted} mt-0.5`}>Preis, Ads, PostHog und Paywall-Design-Änderungen im zeitlichen Verlauf.</p>
       </div>
+      <button
+        type="button"
+        onClick={() => setFullscreen((f) => !f)}
+        className={`${textMuted} hover:${textPrimary} shrink-0 p-1.5 rounded-lg hover:bg-[#f3f4f6] dark:hover:bg-[#252b38]`}
+        title={fullscreen ? "Exit full screen" : "Full screen"}
+      >
+        {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+      </button>
+    </div>
+  );
 
+  const body = (
+    <>
       <div className="px-5 py-4 overflow-x-auto">
-        <div className="min-w-[700px]">
+        <div className={fullscreen ? "min-w-[900px]" : "min-w-[700px]"}>
           {LANES.map((laneCfg) => {
             const laneEntries = entriesByLane.get(laneCfg.lane) ?? [];
 
@@ -298,6 +310,30 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
           </button>
         </div>
       )}
+    </>
+  );
+
+  if (fullscreen) {
+    return createPortal(
+      <div className="fixed inset-0 z-[100] flex items-start justify-center p-6 overflow-auto">
+        <div className="absolute inset-0 bg-black/40 dark:bg-black/60" onClick={() => setFullscreen(false)} />
+        <div
+          className={`relative w-full max-w-[1600px] bg-white dark:bg-[#1c2028] border ${borderDefault} rounded-2xl shadow-2xl overflow-hidden`}
+        >
+          {header}
+          {body}
+        </div>
+      </div>,
+      document.body,
+    );
+  }
+
+  return (
+    <div
+      className={`bg-white dark:bg-[#1c2028] border ${borderDefault} rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2)] mb-5`}
+    >
+      {header}
+      {body}
     </div>
   );
 }
