@@ -8,7 +8,13 @@ import { type RangeKey, RANGE_OPTIONS, rangeLabel, rangeToParams } from "../../u
 import { formatBoundariesInput, parseBoundariesInput } from "../../utils/paywallTimingBuckets";
 import AppleAdsMilestoneRows from "./AppleAdsMilestoneRows";
 import PaywallTimingAnalysisCard from "./PaywallTimingAnalysisCard";
-import type { AudienceFilterOption, PaywallTimingAnalysis, ProductEngagementResponse } from "../../types";
+import OptimizationLogTimeline from "./OptimizationLogTimeline";
+import type {
+  AudienceFilterOption,
+  OptimizationLogEntry,
+  PaywallTimingAnalysis,
+  ProductEngagementResponse,
+} from "../../types";
 
 const UNKNOWN_FILTER_VALUE = "__unknown";
 
@@ -171,6 +177,14 @@ export default function InAppOptimization({ addToast }: Props) {
   const [analyses, setAnalyses] = useState<PaywallTimingAnalysis[] | null>(null);
   const effectiveAnalyses = analyses ?? analysesData?.analyses ?? null;
 
+  const { data: logData } = useApi<{ entries: OptimizationLogEntry[] }>(
+    `/posthog/optimization-log?bundleId=${encodeURIComponent(bundleId)}`,
+    [bundleId],
+  );
+
+  const [logEntries, setLogEntries] = useState<OptimizationLogEntry[] | null>(null);
+  const effectiveLogEntries = logEntries ?? logData?.entries ?? [];
+
   const [showNewForm, setShowNewForm] = useState(false);
   const [newName, setNewName] = useState("Time to paywall vs conversion");
   const [newAnchorEvent, setNewAnchorEvent] = useState("$first_event");
@@ -237,6 +251,13 @@ export default function InAppOptimization({ addToast }: Props) {
   return (
     <div className="max-w-[1200px] mx-auto">
       <h1 className={`${pageTitle} mb-4`}>In-App Optimization</h1>
+
+      <OptimizationLogTimeline
+        bundleId={bundleId}
+        entries={effectiveLogEntries}
+        onEntriesChange={setLogEntries}
+        addToast={addToast}
+      />
 
       <div className="flex flex-wrap items-center gap-2 mb-5">
         <div className="flex gap-1 p-1 bg-[#f3f4f6] dark:bg-[#1c2028] rounded-xl">

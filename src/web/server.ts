@@ -27,6 +27,7 @@ import { activityRouter } from "./api/activity";
 import { revenueCatRouter } from "./api/revenuecat";
 import { postHogRouter } from "./api/posthog";
 import "./api/paywall-timing-analyses";
+import "./api/optimization-log";
 import { screenshotLocalCaptureRouter } from "./api/screenshot-local-capture";
 import { requireAuth, loadTeamRole, requireWriteRole, demoGuard } from "./auth";
 import { mcpAuth, createMcpHandler } from "./mcp";

@@ -1,0 +1,303 @@
+import { useMemo, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { apiDelete, apiPost, apiPut } from "../../hooks/useApi";
+import { useDarkMode } from "../../hooks/useDarkMode";
+import { borderDefault, btnPrimSm, btnSecSm, inputCls, textMuted, textPrimary, textSecondary } from "../../styles";
+import { fmtShortDate } from "../../utils/formatters";
+import type { OptimizationLogEntry, OptimizationLogLane } from "../../types";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const LABEL_COL_WIDTH = 150;
+const DOMAIN_PADDING_DAYS = 3;
+const DEFAULT_DOMAIN_DAYS = 60;
+
+interface LaneConfig {
+  lane: OptimizationLogLane;
+  label: string;
+  light: string;
+  dark: string;
+  darkText: boolean;
+}
+
+const LANES: LaneConfig[] = [
+  { lane: "PRICE", label: "Preis", light: "#eb6834", dark: "#d95926", darkText: false },
+  { lane: "ADS", label: "Ads", light: "#2a78d6", dark: "#3987e5", darkText: false },
+  { lane: "POSTHOG", label: "PostHog / Paywall", light: "#eda100", dark: "#c98500", darkText: true },
+  { lane: "DESIGN", label: "Paywall Design", light: "#1baf7a", dark: "#199e70", darkText: false },
+];
+
+function toIsoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function buildDomain(entries: OptimizationLogEntry[]): { start: Date; end: Date; ticks: Date[] } {
+  const today = new Date();
+  const defaultStart = new Date(today.getTime() - DEFAULT_DOMAIN_DAYS * DAY_MS);
+
+  const starts = entries.map((e) => new Date(e.startDate).getTime());
+  const ends = entries.map((e) => new Date(e.endDate ?? today).getTime());
+
+  const earliest = starts.length ? Math.min(...starts, defaultStart.getTime()) : defaultStart.getTime();
+  const latest = Math.max(today.getTime(), ...ends);
+
+  const start = new Date(earliest);
+  const end = new Date(latest + DOMAIN_PADDING_DAYS * DAY_MS);
+
+  const spanDays = (end.getTime() - start.getTime()) / DAY_MS;
+  const stepDays = spanDays > 150 ? 30 : spanDays > 60 ? 14 : 7;
+
+  const ticks: Date[] = [];
+  for (let t = start.getTime(); t <= end.getTime(); t += stepDays * DAY_MS) {
+    ticks.push(new Date(t));
+  }
+
+  return { start, end, ticks };
+}
+
+function pct(date: Date, domainStart: Date, domainEnd: Date): number {
+  const total = domainEnd.getTime() - domainStart.getTime();
+
+  if (total <= 0) return 0;
+
+  const value = ((date.getTime() - domainStart.getTime()) / total) * 100;
+
+  return Math.min(100, Math.max(0, value));
+}
+
+interface EditorState {
+  id: string | null;
+  lane: OptimizationLogLane;
+  label: string;
+  startDate: string;
+  endDate: string;
+}
+
+interface Props {
+  bundleId: string;
+  entries: OptimizationLogEntry[];
+  onEntriesChange: (entries: OptimizationLogEntry[]) => void;
+  addToast: (msg: string, type: "success" | "error" | "info") => void;
+}
+
+export default function OptimizationLogTimeline({ bundleId, entries, onEntriesChange, addToast }: Props) {
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [saving, setSaving] = useState(false);
+  const isDark = useDarkMode();
+
+  const { start: domainStart, end: domainEnd, ticks } = useMemo(() => buildDomain(entries), [entries]);
+  const todayPct = pct(new Date(), domainStart, domainEnd);
+
+  const entriesByLane = useMemo(() => {
+    const map = new Map<OptimizationLogLane, OptimizationLogEntry[]>();
+
+    for (const laneCfg of LANES) {
+      map.set(
+        laneCfg.lane,
+        entries
+          .filter((e) => e.lane === laneCfg.lane)
+          .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()),
+      );
+    }
+
+    return map;
+  }, [entries]);
+
+  const openAdd = (lane: OptimizationLogLane) => {
+    setEditor({ id: null, lane, label: "", startDate: toIsoDate(new Date()), endDate: "" });
+  };
+
+  const openEdit = (entry: OptimizationLogEntry) => {
+    setEditor({
+      id: entry.id,
+      lane: entry.lane,
+      label: entry.label,
+      startDate: entry.startDate.slice(0, 10),
+      endDate: entry.endDate ? entry.endDate.slice(0, 10) : "",
+    });
+  };
+
+  const saveEditor = async () => {
+    if (!editor) return;
+
+    if (!editor.label.trim()) {
+      addToast("Label is required", "error");
+
+      return;
+    }
+
+    if (!editor.startDate) {
+      addToast("Start date is required", "error");
+
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const payload = {
+        bundleId,
+        lane: editor.lane,
+        label: editor.label.trim(),
+        startDate: editor.startDate,
+        endDate: editor.endDate || null,
+      };
+
+      if (editor.id) {
+        const { entry } = await apiPut<{ entry: OptimizationLogEntry }>(`/posthog/optimization-log/${editor.id}`, payload);
+
+        onEntriesChange(entries.map((e) => (e.id === entry.id ? entry : e)));
+      } else {
+        const { entry } = await apiPost<{ entry: OptimizationLogEntry }>("/posthog/optimization-log", payload);
+
+        onEntriesChange([...entries, entry]);
+      }
+
+      setEditor(null);
+    } catch (err: any) {
+      addToast(err.message ?? "Failed to save entry", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteEditorEntry = async () => {
+    if (!editor?.id) return;
+
+    setSaving(true);
+
+    try {
+      await apiDelete(`/posthog/optimization-log/${editor.id}`, { bundleId });
+      onEntriesChange(entries.filter((e) => e.id !== editor.id));
+      setEditor(null);
+    } catch (err: any) {
+      addToast(err.message ?? "Failed to delete entry", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className={`bg-white dark:bg-[#1c2028] border ${borderDefault} rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2)] mb-5`}
+    >
+      <div className="px-5 py-4 border-b border-[#f3f4f6] dark:border-[#2a2f3d]">
+        <div className={`text-[16px] font-semibold ${textPrimary}`}>Change Log</div>
+        <p className={`text-[12px] ${textMuted} mt-0.5`}>Preis, Ads, PostHog und Paywall-Design-Änderungen im zeitlichen Verlauf.</p>
+      </div>
+
+      <div className="px-5 py-4 overflow-x-auto">
+        <div className="min-w-[700px]">
+          {LANES.map((laneCfg) => {
+            const laneEntries = entriesByLane.get(laneCfg.lane) ?? [];
+
+            return (
+              <div key={laneCfg.lane} className="flex items-center border-b border-[#f3f4f6] dark:border-[#2a2f3d] last:border-b-0">
+                <div
+                  className={`shrink-0 flex items-center justify-between gap-1 pr-3 text-[12px] font-medium ${textSecondary}`}
+                  style={{ width: LABEL_COL_WIDTH }}
+                >
+                  <span>{laneCfg.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => openAdd(laneCfg.lane)}
+                    className={`${textMuted} hover:${textPrimary} shrink-0`}
+                    title={`Add ${laneCfg.label} entry`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="relative flex-1 h-14">
+                  <div
+                    className="absolute top-0 bottom-0 w-px bg-[#e5e7eb] dark:bg-[#2a2f3d]"
+                    style={{ left: `${todayPct}%` }}
+                  />
+                  {laneEntries.map((entry, index) => {
+                    const left = pct(new Date(entry.startDate), domainStart, domainEnd);
+                    const right = pct(new Date(entry.endDate ?? new Date()), domainStart, domainEnd);
+                    const width = Math.max(right - left, 1.5);
+                    const base = isDark ? laneCfg.dark : laneCfg.light;
+                    const color = index % 2 === 1 ? `${base}99` : base;
+
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        onClick={() => openEdit(entry)}
+                        title={`${entry.label}\n${fmtShortDate(entry.startDate)} – ${
+                          entry.endDate ? fmtShortDate(entry.endDate) : "laufend"
+                        }`}
+                        className={`absolute top-1/2 -translate-y-1/2 h-7 rounded-full px-2.5 text-[11px] font-medium overflow-hidden whitespace-nowrap text-ellipsis hover:brightness-95 transition-[filter] ${
+                          laneCfg.darkText ? "text-[#1a1310]" : "text-white"
+                        }`}
+                        style={{ left: `${left}%`, width: `${width}%`, backgroundColor: color }}
+                      >
+                        {entry.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+
+          <div className="flex items-center pt-2">
+            <div className="shrink-0" style={{ width: LABEL_COL_WIDTH }} />
+            <div className="relative flex-1 h-5">
+              {ticks.map((tick) => (
+                <span
+                  key={tick.getTime()}
+                  className={`absolute -translate-x-1/2 text-[11px] ${textMuted}`}
+                  style={{ left: `${pct(tick, domainStart, domainEnd)}%` }}
+                >
+                  {fmtShortDate(tick.toISOString())}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {editor && (
+        <div
+          className={`mx-5 mb-4 p-3 rounded-xl border ${borderDefault} bg-[#fafbfc] dark:bg-[#20242e] flex flex-wrap items-center gap-2`}
+        >
+          <span className={`text-[12px] font-semibold ${textSecondary}`}>
+            {LANES.find((l) => l.lane === editor.lane)?.label}
+          </span>
+          <input
+            type="text"
+            value={editor.label}
+            onChange={(e) => setEditor({ ...editor, label: e.target.value })}
+            placeholder="z.B. Hard Paywall"
+            className={`${inputCls} h-8 !py-1 text-[13px] w-56`}
+          />
+          <input
+            type="date"
+            value={editor.startDate}
+            onChange={(e) => setEditor({ ...editor, startDate: e.target.value })}
+            className={`${inputCls} h-8 !py-1 text-[12px] w-auto`}
+          />
+          <span className={`text-[12px] ${textMuted}`}>–</span>
+          <input
+            type="date"
+            value={editor.endDate}
+            onChange={(e) => setEditor({ ...editor, endDate: e.target.value })}
+            placeholder="laufend"
+            className={`${inputCls} h-8 !py-1 text-[12px] w-auto`}
+          />
+          <button onClick={saveEditor} disabled={saving} className={btnPrimSm}>
+            {editor.id ? "Save" : "Add"}
+          </button>
+          {editor.id && (
+            <button onClick={deleteEditorEntry} disabled={saving} className={btnSecSm}>
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button onClick={() => setEditor(null)} disabled={saving} className={btnSecSm}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

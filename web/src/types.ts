@@ -500,6 +500,19 @@ export interface PaywallTimingAnalysis {
   updatedAt: string;
 }
 
+export type OptimizationLogLane = "PRICE" | "ADS" | "POSTHOG" | "DESIGN";
+
+export interface OptimizationLogEntry {
+  id: string;
+  bundleId: string;
+  lane: OptimizationLogLane;
+  label: string;
+  startDate: string;
+  endDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AppleAdsOrgOption {
   orgId: string;
   orgName: string;

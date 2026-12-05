@@ -732,6 +732,26 @@ model PaywallTimingAnalysis {
   @@index([bundleId, sortOrder])
 }
 
+enum OptimizationLogLane {
+  PRICE
+  ADS
+  POSTHOG
+  DESIGN
+}
+
+model OptimizationLogEntry {
+  id        String               @id @default(cuid())
+  bundleId  String
+  lane      OptimizationLogLane
+  label     String
+  startDate DateTime
+  endDate   DateTime?
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+
+  @@index([bundleId, lane, startDate])
+}
+
 // A subscriber who turned off auto-renew during their free trial. Apple still
 // counts them as an "active" trial (they keep access) until the trial's
 // natural end date, so they'd otherwise be counted as a likely conversion in
