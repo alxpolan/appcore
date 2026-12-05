@@ -1,0 +1,247 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod/v3";
+import { OptimizationLogLane } from "@prisma/client";
+import { prisma } from "../../../config";
+import {
+  appNotFoundWithListApps,
+  getSettingsWithBundleId,
+  jsonResult,
+  mcpToolMessages,
+  registerMutatingTool,
+  textResult,
+  verifyMcpAppAccess,
+} from "./shared";
+
+const laneSchema = z
+  .enum(["PRICE", "ADS", "POSTHOG", "DESIGN"])
+  .describe("Which change-log lane: PRICE, ADS, POSTHOG (flags, paywall type, taps), or DESIGN (paywall design).");
+
+function parseDate(value: string): Date | null {
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function registerOptimizationLogTools(server: McpServer, userId: string) {
+  // @ts-ignore
+  server.registerTool(
+    "list_optimization_log_entries",
+    {
+      description:
+        "List the Change Log entries for an app's In-App Optimization page: a timeline of what changed and when, " +
+        "across 4 lanes (PRICE, ADS, POSTHOG, DESIGN). Use this to see what price/ads/flag/design changes were " +
+        "active on a given date before interpreting a metrics shift.",
+      inputSchema: {
+        bundleId: z
+          .string()
+          .optional()
+          .describe("App bundle ID (e.g. 'com.example.myapp'). Uses the user's default app if omitted."),
+        lane: laneSchema.optional().describe("Only return entries in this lane. Omit for all lanes."),
+      },
+    },
+    async ({ bundleId, lane }: { bundleId?: string; lane?: OptimizationLogLane }) => {
+      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+
+      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
+
+      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
+
+      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+
+      const entries = await prisma.optimizationLogEntry.findMany({
+        where: { bundleId: app.bundleId, ...(lane ? { lane } : {}) },
+        orderBy: [{ startDate: "asc" }],
+      });
+
+      return jsonResult({ entries });
+    },
+  );
+
+  registerMutatingTool(
+    server,
+    userId,
+    "create_optimization_log_entry",
+    {
+      description:
+        "Add a Change Log entry to an app's In-App Optimization timeline, e.g. 'Hard Paywall' in the POSTHOG lane " +
+        "from 2026-11-19, or 'A/B Price in DE' in the PRICE lane with an end date once it stopped. Leave endDate " +
+        "unset for an entry that is still ongoing.",
+      inputSchema: {
+        bundleId: z.string().optional().describe("App bundle ID. Uses the user's default app if omitted."),
+        lane: laneSchema,
+        label: z.string().min(1).describe("Short description of the change, e.g. 'Hard Paywall' or 'New ads UK'."),
+        startDate: z.string().describe("Start date, e.g. '2026-11-19'."),
+        endDate: z.string().optional().describe("End date, e.g. '2026-11-30'. Omit if still ongoing."),
+      },
+    },
+    async ({
+      bundleId,
+      lane,
+      label,
+      startDate,
+      endDate,
+    }: {
+      bundleId?: string;
+      lane: OptimizationLogLane;
+      label: string;
+      startDate: string;
+      endDate?: string;
+    }) => {
+      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+
+      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
+
+      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
+
+      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+
+      const cleanedStartDate = parseDate(startDate);
+
+      if (!cleanedStartDate) return textResult("startDate is not a valid date");
+
+      const cleanedEndDate = endDate ? parseDate(endDate) : null;
+
+      if (endDate && !cleanedEndDate) return textResult("endDate is not a valid date");
+
+      if (cleanedEndDate && cleanedEndDate < cleanedStartDate) {
+        return textResult("endDate must be on or after startDate");
+      }
+
+      const entry = await prisma.optimizationLogEntry.create({
+        data: { bundleId: app.bundleId, lane, label: label.trim(), startDate: cleanedStartDate, endDate: cleanedEndDate },
+      });
+
+      return jsonResult({ entry });
+    },
+    {
+      summarize: (args) => ({
+        summary: `Added "${args?.label}" to the ${args?.lane} change log for ${args?.bundleId ?? "default app"}`,
+        entityType: "optimizationLogEntry",
+      }),
+    },
+  );
+
+  registerMutatingTool(
+    server,
+    userId,
+    "update_optimization_log_entry",
+    {
+      description: "Update a Change Log entry. Only the fields you pass are changed.",
+      inputSchema: {
+        bundleId: z.string().optional().describe("App bundle ID. Uses the user's default app if omitted."),
+        entryId: z.string().describe("Entry ID, from list_optimization_log_entries."),
+        lane: laneSchema.optional(),
+        label: z.string().min(1).optional().describe("New label."),
+        startDate: z.string().optional().describe("New start date, e.g. '2026-11-19'."),
+        endDate: z.string().nullable().optional().describe("New end date, or null to mark it as still ongoing."),
+      },
+    },
+    async ({
+      bundleId,
+      entryId,
+      lane,
+      label,
+      startDate,
+      endDate,
+    }: {
+      bundleId?: string;
+      entryId: string;
+      lane?: OptimizationLogLane;
+      label?: string;
+      startDate?: string;
+      endDate?: string | null;
+    }) => {
+      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+
+      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
+
+      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
+
+      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+
+      const existing = await prisma.optimizationLogEntry.findUnique({ where: { id: entryId } });
+
+      if (!existing || existing.bundleId !== app.bundleId) return textResult("Entry not found");
+
+      const data: { lane?: OptimizationLogLane; label?: string; startDate?: Date; endDate?: Date | null } = {};
+
+      if (lane !== undefined) data.lane = lane;
+      if (label !== undefined) data.label = label.trim();
+
+      if (startDate !== undefined) {
+        const cleanedStartDate = parseDate(startDate);
+
+        if (!cleanedStartDate) return textResult("startDate is not a valid date");
+
+        data.startDate = cleanedStartDate;
+      }
+
+      if (endDate !== undefined) {
+        if (endDate === null) {
+          data.endDate = null;
+        } else {
+          const cleanedEndDate = parseDate(endDate);
+
+          if (!cleanedEndDate) return textResult("endDate is not a valid date");
+
+          data.endDate = cleanedEndDate;
+        }
+      }
+
+      const effectiveStart = data.startDate ?? existing.startDate;
+      const effectiveEnd = data.endDate !== undefined ? data.endDate : existing.endDate;
+
+      if (effectiveEnd && effectiveEnd < effectiveStart) {
+        return textResult("endDate must be on or after startDate");
+      }
+
+      const entry = await prisma.optimizationLogEntry.update({ where: { id: entryId }, data });
+
+      return jsonResult({ entry });
+    },
+    {
+      summarize: (args) => ({
+        summary: `Updated optimization log entry ${args?.entryId}`,
+        entityType: "optimizationLogEntry",
+        entityId: args?.entryId,
+      }),
+    },
+  );
+
+  registerMutatingTool(
+    server,
+    userId,
+    "delete_optimization_log_entry",
+    {
+      description: "Delete a Change Log entry.",
+      inputSchema: {
+        bundleId: z.string().optional().describe("App bundle ID. Uses the user's default app if omitted."),
+        entryId: z.string().describe("Entry ID, from list_optimization_log_entries."),
+      },
+    },
+    async ({ bundleId, entryId }: { bundleId?: string; entryId: string }) => {
+      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+
+      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
+
+      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
+
+      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+
+      const existing = await prisma.optimizationLogEntry.findUnique({ where: { id: entryId } });
+
+      if (!existing || existing.bundleId !== app.bundleId) return textResult("Entry not found");
+
+      await prisma.optimizationLogEntry.delete({ where: { id: entryId } });
+
+      return jsonResult({ ok: true, entryId });
+    },
+    {
+      summarize: (args) => ({
+        summary: `Deleted optimization log entry ${args?.entryId}`,
+        entityType: "optimizationLogEntry",
+        entityId: args?.entryId,
+      }),
+    },
+  );
+}
