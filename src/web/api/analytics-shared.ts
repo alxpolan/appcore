@@ -78,7 +78,7 @@ export async function revenueCatGapStart(bundleId: string): Promise<Date> {
 export function revenueCatGapWhere(bundleId: string, gapStart: Date) {
   return {
     bundleId,
-    OR: [{ store: { not: "app_store" } }, { occurredAt: { gte: gapStart } }],
+    OR: [{ store: { not: "APP_STORE" } }, { occurredAt: { gte: gapStart } }],
   };
 }
 
@@ -172,7 +172,7 @@ export async function fetchDownloadsInput(
         ...(dateWhere ? { occurredAt: dateWhere } : {}),
         OR: bundleIds.map((bundleId, i) => ({
           bundleId,
-          OR: [{ store: { not: "app_store" } }, { occurredAt: { gte: gapStarts[i] } }],
+          OR: [{ store: { not: "APP_STORE" } }, { occurredAt: { gte: gapStarts[i] } }],
         })),
       },
       select: { occurredAt: true, proceedsUsd: true },

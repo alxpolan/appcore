@@ -270,7 +270,7 @@ analyticsRouter.get("/purchases", ...requireBundleAccess("query"), async (req, r
     const standaloneRc: RcRow[] = [];
     for (const bucket of rcByDayCountry.values()) {
       for (const r of bucket) {
-        if (r.store !== "app_store" || r.occurredAt >= rcGapStart) standaloneRc.push(r);
+        if (r.store !== "APP_STORE" || r.occurredAt >= rcGapStart) standaloneRc.push(r);
       }
     }
 

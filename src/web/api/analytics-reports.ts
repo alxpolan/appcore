@@ -174,7 +174,7 @@ analyticsRouter.get("/all", async (req, res) => {
 
                     return {
                       bundleId,
-                      OR: [{ store: { not: "app_store" } }, { occurredAt: { gte: gapStart } }],
+                      OR: [{ store: { not: "APP_STORE" } }, { occurredAt: { gte: gapStart } }],
                     };
                   }),
                 ),
