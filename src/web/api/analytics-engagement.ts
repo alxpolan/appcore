@@ -248,7 +248,7 @@ analyticsRouter.get("/purchases", ...requireBundleAccess("query"), async (req, r
       let bestIdx = -1;
       let bestDiff = Infinity;
       for (let i = 0; i < bucket.length; i++) {
-        const diff = Math.abs(bucket[i].proceedsUsd - r.proceedsUsd);
+        const diff = Math.abs(bucket[i].grossUsd - r.salesUsd);
 
         if (diff < bestDiff) {
           bestDiff = diff;
@@ -256,7 +256,7 @@ analyticsRouter.get("/purchases", ...requireBundleAccess("query"), async (req, r
         }
       }
 
-      if (bestIdx >= 0 && withinTolerance(bucket[bestIdx].proceedsUsd, r.proceedsUsd)) {
+      if (bestIdx >= 0 && withinTolerance(bucket[bestIdx].grossUsd, r.salesUsd)) {
         matches.set(r, bucket.splice(bestIdx, 1)[0]);
       }
     }
