@@ -744,6 +744,7 @@ model OptimizationLogEntry {
   bundleId  String
   lane      OptimizationLogLane
   label     String
+  countries String[]             @default([])
   startDate DateTime
   endDate   DateTime?
   createdAt DateTime             @default(now())

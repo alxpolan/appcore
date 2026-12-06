@@ -1,10 +1,11 @@
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Maximize2, Minimize2, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Globe, Maximize2, Minimize2, Plus, Trash2 } from "lucide-react";
 import { apiDelete, apiPost, apiPut, useApi } from "../../hooks/useApi";
+import { useClickOutside } from "../../hooks/useClickOutside";
 import { useDarkMode } from "../../hooks/useDarkMode";
 import { borderDefault, btnPrimSm, btnSecSm, inputCls, textMuted, textPrimary, textSecondary } from "../../styles";
-import { fmtShortDate } from "../../utils/formatters";
+import { countryName, fmtShortDate } from "../../utils/formatters";
 import type { OptimizationLogEntry, OptimizationLogLane, OptimizationLogTrialCount } from "../../types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -100,8 +101,13 @@ interface EditorState {
   id: string | null;
   lane: OptimizationLogLane;
   label: string;
+  countries: string;
   startDate: string;
   endDate: string;
+}
+
+function parseCountriesInput(value: string): string[] {
+  return [...new Set(value.split(",").map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)))];
 }
 
 interface Props {
@@ -116,8 +122,16 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   const [saving, setSaving] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [trialBarMode, setTrialBarMode] = useState<TrialBarMode>("trials");
+  const [countryFilter, setCountryFilter] = useState("");
+  const [countryFilterOpen, setCountryFilterOpen] = useState(false);
   const [paneRect, setPaneRect] = useState<{ top: number; left: number; right: number; bottom: number } | null>(null);
   const isDark = useDarkMode();
+  const countryFilterRef = useRef<HTMLDivElement>(null);
+
+  useClickOutside(
+    countryFilterRef,
+    useCallback(() => setCountryFilterOpen(false), []),
+  );
 
   useLayoutEffect(() => {
     if (!fullscreen) return;
@@ -159,23 +173,36 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   const maxTrialCount = (barValues.length ? Math.max(...barValues) : 0) || 1;
   const dayWidthPct = Math.max((DAY_MS / (domainEnd.getTime() - domainStart.getTime())) * 100 * 0.7, 0.3);
 
+  const allCountries = useMemo(
+    () => [...new Set(entries.flatMap((e) => e.countries))].sort(),
+    [entries],
+  );
+
+  const visibleEntries = useMemo(
+    () =>
+      countryFilter
+        ? entries.filter((e) => e.countries.length === 0 || e.countries.includes(countryFilter))
+        : entries,
+    [entries, countryFilter],
+  );
+
   const entriesByLane = useMemo(() => {
     const map = new Map<OptimizationLogLane, OptimizationLogEntry[]>();
 
     for (const laneCfg of LANES) {
       map.set(
         laneCfg.lane,
-        entries
+        visibleEntries
           .filter((e) => e.lane === laneCfg.lane)
           .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()),
       );
     }
 
     return map;
-  }, [entries]);
+  }, [visibleEntries]);
 
   const openAdd = (lane: OptimizationLogLane) => {
-    setEditor({ id: null, lane, label: "", startDate: toIsoDate(new Date()), endDate: "" });
+    setEditor({ id: null, lane, label: "", countries: "", startDate: toIsoDate(new Date()), endDate: "" });
   };
 
   const openEdit = (entry: OptimizationLogEntry) => {
@@ -183,6 +210,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
       id: entry.id,
       lane: entry.lane,
       label: entry.label,
+      countries: entry.countries.join(", "),
       startDate: entry.startDate.slice(0, 10),
       endDate: entry.endDate ? entry.endDate.slice(0, 10) : "",
     });
@@ -210,6 +238,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
         bundleId,
         lane: editor.lane,
         label: editor.label.trim(),
+        countries: parseCountriesInput(editor.countries),
         startDate: editor.startDate,
         endDate: editor.endDate || null,
       };
@@ -254,14 +283,79 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
         <div className={`text-[16px] font-semibold ${textPrimary}`}>Change Log</div>
         <p className={`text-[12px] ${textMuted} mt-0.5`}>Preis, Ads, PostHog und Paywall-Design-Änderungen im zeitlichen Verlauf.</p>
       </div>
-      <button
-        type="button"
-        onClick={() => setFullscreen((f) => !f)}
-        className={`${textMuted} hover:${textPrimary} shrink-0 p-1.5 rounded-lg hover:bg-[#f3f4f6] dark:hover:bg-[#252b38]`}
-        title={fullscreen ? "Exit full screen" : "Full screen"}
-      >
-        {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-      </button>
+      <div className="flex items-center gap-2 shrink-0">
+        {allCountries.length > 0 && (
+          <div ref={countryFilterRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setCountryFilterOpen((o) => !o)}
+              className={`inline-flex items-center gap-1.5 pl-2.5 pr-2 py-1.5 rounded-full border bg-white dark:bg-[#1c2028] text-[12px] font-medium ${textPrimary} transition-all ${
+                countryFilterOpen
+                  ? "border-blue-500 ring-2 ring-blue-500/20 dark:border-blue-400 dark:ring-blue-400/25"
+                  : `${borderDefault} hover:border-gray-300 dark:hover:border-[#3a4050]`
+              }`}
+            >
+              {countryFilter ? (
+                <img
+                  src={`/country-flags/${countryFilter.toLowerCase()}.svg`}
+                  alt={countryFilter}
+                  className="w-4 h-3 rounded-xs object-cover shrink-0"
+                />
+              ) : (
+                <Globe className={`w-3.5 h-3.5 ${textMuted}`} />
+              )}
+              <span>{countryFilter ? countryName(countryFilter) : "All countries"}</span>
+              <ChevronDown className={`w-3.5 h-3.5 ${textMuted} transition-transform ${countryFilterOpen ? "rotate-180" : ""}`} />
+            </button>
+            {countryFilterOpen && (
+              <div
+                className={`absolute right-0 top-full mt-1.5 z-50 bg-white dark:bg-[#1c2028] border ${borderDefault} rounded-xl shadow-lg py-1 min-w-[180px] max-h-[280px] overflow-auto`}
+              >
+                <button
+                  onClick={() => {
+                    setCountryFilter("");
+                    setCountryFilterOpen(false);
+                  }}
+                  className={`w-full flex items-center gap-2 px-3 py-1.5 text-[12px] ${textPrimary} hover:bg-[#fafbfc] dark:hover:bg-[#252b38] transition-colors text-left ${
+                    countryFilter === "" ? "font-semibold" : ""
+                  }`}
+                >
+                  <Globe className={`w-3.5 h-3.5 ${textMuted} shrink-0`} />
+                  All countries
+                </button>
+                <div className={`my-1 border-t ${borderDefault}`} />
+                {allCountries.map((code) => (
+                  <button
+                    key={code}
+                    onClick={() => {
+                      setCountryFilter(code);
+                      setCountryFilterOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2 px-3 py-1.5 text-[12px] ${textPrimary} hover:bg-[#fafbfc] dark:hover:bg-[#252b38] transition-colors text-left ${
+                      countryFilter === code ? "font-semibold" : ""
+                    }`}
+                  >
+                    <img
+                      src={`/country-flags/${code.toLowerCase()}.svg`}
+                      alt={code}
+                      className="w-4 h-3 rounded-xs object-cover shrink-0"
+                    />
+                    {countryName(code)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setFullscreen((f) => !f)}
+          className={`${textMuted} hover:${textPrimary} shrink-0 p-1.5 rounded-lg hover:bg-[#f3f4f6] dark:hover:bg-[#252b38]`}
+          title={fullscreen ? "Exit full screen" : "Full screen"}
+        >
+          {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+        </button>
+      </div>
     </div>
   );
 
@@ -350,20 +444,37 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
                     const base = isDark ? laneCfg.dark : laneCfg.light;
                     const color = index % 2 === 1 ? `${base}99` : base;
 
+                    const countryLabel = entry.countries.length > 0 ? entry.countries.join(", ") : "alle Länder";
+
                     return (
                       <button
                         key={entry.id}
                         type="button"
                         onClick={() => openEdit(entry)}
-                        title={`${entry.label}\n${fmtShortDate(entry.startDate)} – ${
+                        title={`${entry.label} (${countryLabel})\n${fmtShortDate(entry.startDate)} – ${
                           entry.endDate ? fmtShortDate(entry.endDate) : "laufend"
                         }`}
-                        className={`absolute top-1/2 -translate-y-1/2 h-7 rounded-full px-2.5 text-[11px] font-medium overflow-hidden whitespace-nowrap text-ellipsis hover:brightness-95 transition-[filter] ${
+                        className={`absolute top-1/2 -translate-y-1/2 h-7 rounded-full px-2.5 text-[11px] font-medium overflow-hidden hover:brightness-95 transition-[filter] flex items-center gap-1 ${
                           laneCfg.darkText ? "text-[#1a1310]" : "text-white"
                         }`}
                         style={{ left: `${left}%`, width: `${width}%`, backgroundColor: color }}
                       >
-                        {entry.label}
+                        {entry.countries.length > 0 && (
+                          <span className="flex items-center -space-x-1 shrink-0">
+                            {entry.countries.slice(0, 3).map((code) => (
+                              <img
+                                key={code}
+                                src={`/country-flags/${code.toLowerCase()}.svg`}
+                                alt={code}
+                                className="w-3.5 h-2.5 rounded-[2px] ring-1 ring-white/70 object-cover"
+                              />
+                            ))}
+                            {entry.countries.length > 3 && (
+                              <span className="text-[9px] opacity-80 pl-1">+{entry.countries.length - 3}</span>
+                            )}
+                          </span>
+                        )}
+                        <span className="truncate">{entry.label}</span>
                       </button>
                     );
                   })}
@@ -402,6 +513,14 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
             onChange={(e) => setEditor({ ...editor, label: e.target.value })}
             placeholder="z.B. Hard Paywall"
             className={`${inputCls} h-8 !py-1 text-[13px] w-56`}
+          />
+          <input
+            type="text"
+            value={editor.countries}
+            onChange={(e) => setEditor({ ...editor, countries: e.target.value })}
+            placeholder="DE, US (leer = alle Länder)"
+            spellCheck={false}
+            className={`${inputCls} h-8 !py-1 text-[12px] w-48`}
           />
           <input
             type="date"

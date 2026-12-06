@@ -16,6 +16,10 @@ const laneSchema = z
   .enum(["PRICE", "ADS", "POSTHOG", "DESIGN"])
   .describe("Which change-log lane: PRICE, ADS, POSTHOG (flags, paywall type, taps), or DESIGN (paywall design).");
 
+const countriesSchema = z
+  .array(z.string().regex(/^[A-Za-z]{2}$/))
+  .describe("2-letter country codes this entry applies to, e.g. ['DE', 'US']. Omit or leave empty for all countries.");
+
 function parseDate(value: string): Date | null {
   const date = new Date(value);
 
@@ -37,9 +41,14 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
           .optional()
           .describe("App bundle ID (e.g. 'com.example.myapp'). Uses the user's default app if omitted."),
         lane: laneSchema.optional().describe("Only return entries in this lane. Omit for all lanes."),
+        country: z
+          .string()
+          .regex(/^[A-Za-z]{2}$/)
+          .optional()
+          .describe("Only return entries scoped to this 2-letter country, plus entries that apply to all countries."),
       },
     },
-    async ({ bundleId, lane }: { bundleId?: string; lane?: OptimizationLogLane }) => {
+    async ({ bundleId, lane, country }: { bundleId?: string; lane?: OptimizationLogLane; country?: string }) => {
       const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
 
       if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
@@ -49,7 +58,11 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
 
       const entries = await prisma.optimizationLogEntry.findMany({
-        where: { bundleId: app.bundleId, ...(lane ? { lane } : {}) },
+        where: {
+          bundleId: app.bundleId,
+          ...(lane ? { lane } : {}),
+          ...(country ? { OR: [{ countries: { isEmpty: true } }, { countries: { has: country.toUpperCase() } }] } : {}),
+        },
         orderBy: [{ startDate: "asc" }],
       });
 
@@ -70,6 +83,7 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
         bundleId: z.string().optional().describe("App bundle ID. Uses the user's default app if omitted."),
         lane: laneSchema,
         label: z.string().min(1).describe("Short description of the change, e.g. 'Hard Paywall' or 'New ads UK'."),
+        countries: countriesSchema.optional(),
         startDate: z.string().describe("Start date, e.g. '2026-11-19'."),
         endDate: z.string().optional().describe("End date, e.g. '2026-11-30'. Omit if still ongoing."),
       },
@@ -78,12 +92,14 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       bundleId,
       lane,
       label,
+      countries,
       startDate,
       endDate,
     }: {
       bundleId?: string;
       lane: OptimizationLogLane;
       label: string;
+      countries?: string[];
       startDate: string;
       endDate?: string;
     }) => {
@@ -107,8 +123,17 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
         return textResult("endDate must be on or after startDate");
       }
 
+      const cleanedCountries = [...new Set((countries ?? []).map((c) => c.toUpperCase()))];
+
       const entry = await prisma.optimizationLogEntry.create({
-        data: { bundleId: app.bundleId, lane, label: label.trim(), startDate: cleanedStartDate, endDate: cleanedEndDate },
+        data: {
+          bundleId: app.bundleId,
+          lane,
+          label: label.trim(),
+          countries: cleanedCountries,
+          startDate: cleanedStartDate,
+          endDate: cleanedEndDate,
+        },
       });
 
       return jsonResult({ entry });
@@ -132,6 +157,7 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
         entryId: z.string().describe("Entry ID, from list_optimization_log_entries."),
         lane: laneSchema.optional(),
         label: z.string().min(1).optional().describe("New label."),
+        countries: countriesSchema.optional(),
         startDate: z.string().optional().describe("New start date, e.g. '2026-11-19'."),
         endDate: z.string().nullable().optional().describe("New end date, or null to mark it as still ongoing."),
       },
@@ -141,6 +167,7 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       entryId,
       lane,
       label,
+      countries,
       startDate,
       endDate,
     }: {
@@ -148,6 +175,7 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       entryId: string;
       lane?: OptimizationLogLane;
       label?: string;
+      countries?: string[];
       startDate?: string;
       endDate?: string | null;
     }) => {
@@ -163,10 +191,17 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
 
       if (!existing || existing.bundleId !== app.bundleId) return textResult("Entry not found");
 
-      const data: { lane?: OptimizationLogLane; label?: string; startDate?: Date; endDate?: Date | null } = {};
+      const data: {
+        lane?: OptimizationLogLane;
+        label?: string;
+        countries?: string[];
+        startDate?: Date;
+        endDate?: Date | null;
+      } = {};
 
       if (lane !== undefined) data.lane = lane;
       if (label !== undefined) data.label = label.trim();
+      if (countries !== undefined) data.countries = [...new Set(countries.map((c) => c.toUpperCase()))];
 
       if (startDate !== undefined) {
         const cleanedStartDate = parseDate(startDate);

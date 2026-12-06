@@ -18,6 +18,15 @@ function parseDate(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function parseCountries(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  if (!value.every((v) => typeof v === "string")) return null;
+
+  const cleaned = [...new Set(value.map((v) => v.trim().toUpperCase()).filter(Boolean))];
+
+  return cleaned.every((v) => /^[A-Z]{2}$/.test(v)) ? cleaned : null;
+}
+
 postHogRouter.get("/optimization-log", bundleAccess("query", "bundleId"), async (req, res) => {
   const entries = await prisma.optimizationLogEntry.findMany({
     where: { bundleId: req.bundleApp!.bundleId },
@@ -178,15 +187,17 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
 });
 
 postHogRouter.post("/optimization-log", bundleAccess("body", "bundleId"), async (req, res) => {
-  const { lane, label, startDate, endDate } = req.body as {
+  const { lane, label, countries, startDate, endDate } = req.body as {
     lane?: string;
     label?: string;
+    countries?: string[];
     startDate?: string;
     endDate?: string | null;
   };
 
   const cleanedLane = parseLane(lane);
   const cleanedLabel = typeof label === "string" ? label.trim() : "";
+  const cleanedCountries = countries !== undefined ? parseCountries(countries) : [];
   const cleanedStartDate = parseDate(startDate);
   const cleanedEndDate = endDate ? parseDate(endDate) : null;
 
@@ -198,6 +209,12 @@ postHogRouter.post("/optimization-log", bundleAccess("body", "bundleId"), async 
 
   if (!cleanedLabel) {
     res.status(400).json({ error: "label is required" });
+
+    return;
+  }
+
+  if (cleanedCountries === null) {
+    res.status(400).json({ error: "countries must be an array of 2-letter country codes" });
 
     return;
   }
@@ -225,6 +242,7 @@ postHogRouter.post("/optimization-log", bundleAccess("body", "bundleId"), async 
       bundleId: req.bundleApp!.bundleId,
       lane: cleanedLane,
       label: cleanedLabel,
+      countries: cleanedCountries,
       startDate: cleanedStartDate,
       endDate: cleanedEndDate,
     },
@@ -235,9 +253,10 @@ postHogRouter.post("/optimization-log", bundleAccess("body", "bundleId"), async 
 
 postHogRouter.put("/optimization-log/:id", bundleAccess("body", "bundleId"), async (req, res) => {
   const id = req.params.id as string;
-  const { lane, label, startDate, endDate } = req.body as {
+  const { lane, label, countries, startDate, endDate } = req.body as {
     lane?: string;
     label?: string;
+    countries?: string[];
     startDate?: string;
     endDate?: string | null;
   };
@@ -250,7 +269,13 @@ postHogRouter.put("/optimization-log/:id", bundleAccess("body", "bundleId"), asy
     return;
   }
 
-  const data: { lane?: OptimizationLogLane; label?: string; startDate?: Date; endDate?: Date | null } = {};
+  const data: {
+    lane?: OptimizationLogLane;
+    label?: string;
+    countries?: string[];
+    startDate?: Date;
+    endDate?: Date | null;
+  } = {};
 
   if (lane !== undefined) {
     const cleanedLane = parseLane(lane);
@@ -274,6 +299,18 @@ postHogRouter.put("/optimization-log/:id", bundleAccess("body", "bundleId"), asy
     }
 
     data.label = cleanedLabel;
+  }
+
+  if (countries !== undefined) {
+    const cleanedCountries = parseCountries(countries);
+
+    if (cleanedCountries === null) {
+      res.status(400).json({ error: "countries must be an array of 2-letter country codes" });
+
+      return;
+    }
+
+    data.countries = cleanedCountries;
   }
 
   if (startDate !== undefined) {

@@ -524,6 +524,7 @@ export interface OptimizationLogEntry {
   bundleId: string;
   lane: OptimizationLogLane;
   label: string;
+  countries: string[];
   startDate: string;
   endDate: string | null;
   createdAt: string;
