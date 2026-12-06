@@ -56,11 +56,19 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
 
   const countsByDay = new Map<string, DayCounts>();
 
+  const familySharedCustomers = await prisma.revenueCatCustomer.findMany({
+    where: { bundleId, isFamilyShared: true },
+    select: { customerId: true },
+  });
+
+  const familySharedIds = familySharedCustomers.map((c) => c.customerId);
+
   const transactions = await prisma.revenueCatTransaction.findMany({
     where: {
       bundleId,
       eventType: { in: ["INITIAL_PURCHASE", "NON_RENEWING_PURCHASE"] },
       occurredAt: { gte: startDate, lte: endDate },
+      ...(familySharedIds.length ? { customerId: { notIn: familySharedIds } } : {}),
     },
     select: { occurredAt: true, eventType: true, periodType: true },
   });
