@@ -504,7 +504,9 @@ export type OptimizationLogLane = "PRICE" | "ADS" | "POSTHOG" | "DESIGN";
 
 export interface OptimizationLogTrialCount {
   date: string;
-  count: number;
+  trials: number;
+  lifetimes: number;
+  subscriptions: number;
 }
 
 export interface OptimizationLogEntry {

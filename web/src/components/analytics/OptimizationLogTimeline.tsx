@@ -84,6 +84,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [saving, setSaving] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [showAllPurchases, setShowAllPurchases] = useState(false);
   const [paneRect, setPaneRect] = useState<{ top: number; left: number; right: number; bottom: number } | null>(null);
   const isDark = useDarkMode();
 
@@ -122,7 +123,9 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   );
 
   const trialCounts = trialData?.counts ?? [];
-  const maxTrialCount = Math.max(1, ...trialCounts.map((c) => c.count));
+  const displayCount = (c: OptimizationLogTrialCount) =>
+    showAllPurchases ? c.trials + c.lifetimes + c.subscriptions : c.trials;
+  const maxTrialCount = Math.max(1, ...trialCounts.map(displayCount));
   const dayWidthPct = Math.max((DAY_MS / (domainEnd.getTime() - domainStart.getTime())) * 100 * 0.7, 0.3);
 
   const entriesByLane = useMemo(() => {
@@ -236,25 +239,47 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
       <div className="px-5 py-4 overflow-x-auto">
         <div className={fullscreen ? "min-w-[900px]" : "min-w-[700px]"}>
           <div className="flex items-center border-b border-[#f3f4f6] dark:border-[#2a2f3d]">
-            <div
-              className={`shrink-0 text-[12px] font-medium ${textSecondary}`}
-              style={{ width: LABEL_COL_WIDTH }}
-            >
-              Trials
+            <div className="shrink-0 flex items-center gap-1" style={{ width: LABEL_COL_WIDTH }}>
+              <button
+                type="button"
+                onClick={() => setShowAllPurchases(false)}
+                className={`px-1.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
+                  !showAllPurchases
+                    ? `bg-[#f3f4f6] dark:bg-[#252b38] ${textPrimary}`
+                    : `${textMuted} hover:${textPrimary}`
+                }`}
+              >
+                Trials
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAllPurchases(true)}
+                title="Trials + Lifetimes + Subscriptions"
+                className={`px-1.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
+                  showAllPurchases
+                    ? `bg-[#f3f4f6] dark:bg-[#252b38] ${textPrimary}`
+                    : `${textMuted} hover:${textPrimary}`
+                }`}
+              >
+                +All
+              </button>
             </div>
             <div className="relative flex-1 h-14">
               <div
                 className="absolute top-0 bottom-0 w-px bg-[#e5e7eb] dark:bg-[#2a2f3d]"
                 style={{ left: `${todayPct}%` }}
               />
-              {trialCounts.map(({ date, count }) => {
-                const left = pct(new Date(date), domainStart, domainEnd);
+              {trialCounts.map((c) => {
+                const left = pct(new Date(c.date), domainStart, domainEnd);
+                const count = displayCount(c);
                 const heightPct = (count / maxTrialCount) * 100;
+
+                if (count === 0) return null;
 
                 return (
                   <div
-                    key={date}
-                    title={`${fmtShortDate(date)}: ${count} trial${count === 1 ? "" : "s"}`}
+                    key={c.date}
+                    title={`${fmtShortDate(c.date)}: ${c.trials} trial(s), ${c.lifetimes} lifetime(s), ${c.subscriptions} subscription(s)`}
                     className="absolute bottom-1 rounded-t-[2px]"
                     style={{
                       left: `${left}%`,

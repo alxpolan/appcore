@@ -41,23 +41,37 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
   const transactions = await prisma.revenueCatTransaction.findMany({
     where: {
       bundleId: req.bundleApp!.bundleId,
-      eventType: "INITIAL_PURCHASE",
-      periodType: "TRIAL",
+      eventType: { in: ["INITIAL_PURCHASE", "NON_RENEWING_PURCHASE"] },
       occurredAt: { gte: startDate, lte: endDate },
     },
-    select: { occurredAt: true },
+    select: { occurredAt: true, eventType: true, periodType: true },
   });
 
-  const countsByDay = new Map<string, number>();
+  interface DayCounts {
+    trials: number;
+    lifetimes: number;
+    subscriptions: number;
+  }
+
+  const countsByDay = new Map<string, DayCounts>();
 
   for (const tx of transactions) {
     const day = tx.occurredAt.toISOString().slice(0, 10);
+    const dayCounts = countsByDay.get(day) ?? { trials: 0, lifetimes: 0, subscriptions: 0 };
 
-    countsByDay.set(day, (countsByDay.get(day) ?? 0) + 1);
+    if (tx.eventType === "NON_RENEWING_PURCHASE") {
+      dayCounts.lifetimes += 1;
+    } else if (tx.periodType === "TRIAL") {
+      dayCounts.trials += 1;
+    } else {
+      dayCounts.subscriptions += 1;
+    }
+
+    countsByDay.set(day, dayCounts);
   }
 
   const counts = Array.from(countsByDay.entries())
-    .map(([date, count]) => ({ date, count }))
+    .map(([date, dayCounts]) => ({ date, ...dayCounts }))
     .sort((a, b) => a.date.localeCompare(b.date));
 
   res.json({ counts });
