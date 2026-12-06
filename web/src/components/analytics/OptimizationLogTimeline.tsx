@@ -163,8 +163,10 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   const domainEndIso = toIsoDate(domainEnd);
 
   const { data: trialData } = useApi<{ counts: OptimizationLogTrialCount[] }>(
-    `/posthog/optimization-log/trial-counts?bundleId=${encodeURIComponent(bundleId)}&start=${domainStartIso}&end=${domainEndIso}`,
-    [bundleId, domainStartIso, domainEndIso],
+    `/posthog/optimization-log/trial-counts?bundleId=${encodeURIComponent(bundleId)}&start=${domainStartIso}&end=${domainEndIso}${
+      countryFilter ? `&country=${countryFilter}` : ""
+    }`,
+    [bundleId, domainStartIso, domainEndIso, countryFilter],
   );
 
   const trialCounts = trialData?.counts ?? [];

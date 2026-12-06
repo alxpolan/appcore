@@ -37,7 +37,7 @@ postHogRouter.get("/optimization-log", bundleAccess("query", "bundleId"), async 
 });
 
 postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundleId"), async (req, res) => {
-  const { start, end } = req.query as { start?: string; end?: string };
+  const { start, end, country } = req.query as { start?: string; end?: string; country?: string };
 
   const startDate = parseDate(start);
   const endDate = parseDate(end);
@@ -49,6 +49,7 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
   }
 
   const bundleId = req.bundleApp!.bundleId;
+  const countryFilter = country ? country.toUpperCase() : null;
 
   interface DayCounts {
     trials: number;
@@ -78,6 +79,7 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
       eventType: { in: ["INITIAL_PURCHASE", "NON_RENEWING_PURCHASE"] },
       occurredAt: { gte: startDate, lte: endDate },
       ...(familySharedIds.length ? { customerId: { notIn: familySharedIds } } : {}),
+      ...(countryFilter ? { country: countryFilter } : {}),
     },
     select: { occurredAt: true, eventType: true, periodType: true },
   });
@@ -98,7 +100,12 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
   }
 
   const newUserRows = await prisma.revenueCatCustomer.findMany({
-    where: { bundleId, isFamilyShared: false, firstSeenAt: { gte: startDate, lte: endDate } },
+    where: {
+      bundleId,
+      isFamilyShared: false,
+      firstSeenAt: { gte: startDate, lte: endDate },
+      ...(countryFilter ? { country: countryFilter } : {}),
+    },
     select: { customerId: true, firstSeenAt: true },
   });
 
