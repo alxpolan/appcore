@@ -49,9 +49,9 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
   }
 
   const bundleId = req.bundleApp!.bundleId;
-  const countryFilter = country ? country.toUpperCase() : null;
+  const countries = country ? [country.toUpperCase()] : null;
 
-  const counts = await computeOptimizationLogTrialCounts(bundleId, startDate, endDate, countryFilter);
+  const counts = await computeOptimizationLogTrialCounts(bundleId, startDate, endDate, countries);
 
   res.json({ counts });
 });

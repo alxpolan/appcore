@@ -27,6 +27,10 @@ function parseDate(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function toDateOnly(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
 export function registerOptimizationLogTools(server: McpServer, userId: string) {
   // @ts-ignore
   server.registerTool(
@@ -77,32 +81,44 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
     {
       description:
         "Get the same per-day data behind the Change Log's Trials / +All / Total / Adj. bars for an app: for " +
-        "each day, trial starts, lifetime purchases, direct subscriptions, new users, and the Total Conv / " +
-        "Adjusted Conv cohort counts (see get_paywall_timing for how these are computed). Pass country to scope " +
-        "it to one country, matching the timeline's country filter.",
+        "each day (every day in range, zero-filled — not just days with activity), trial starts, lifetime " +
+        "purchases, direct subscriptions, new users, and the Total Conv / Adjusted Conv cohort counts (see " +
+        "get_paywall_timing for how these are computed). Also returns the totals summed across the range. " +
+        "Pass entryId to automatically use that Change Log entry's own date range and countries (from " +
+        "list_optimization_log_entries) instead of specifying startDate/endDate/country by hand — the easiest " +
+        "way to answer 'how did metrics look during this change'.",
       inputSchema: {
         bundleId: z
           .string()
           .optional()
           .describe("App bundle ID (e.g. 'com.example.myapp'). Uses the user's default app if omitted."),
-        startDate: z.string().describe("Start date, e.g. '2026-11-01'."),
-        endDate: z.string().describe("End date, e.g. '2026-12-05'."),
+        entryId: z
+          .string()
+          .optional()
+          .describe(
+            "Change Log entry ID, from list_optimization_log_entries. Uses that entry's startDate, endDate " +
+              "(or now, if still ongoing) and countries automatically. When set, startDate/endDate/country are ignored.",
+          ),
+        startDate: z.string().optional().describe("Start date, e.g. '2026-11-01'. Required unless entryId is set."),
+        endDate: z.string().optional().describe("End date, e.g. '2026-12-05'. Required unless entryId is set."),
         country: z
           .string()
           .regex(/^[A-Za-z]{2}$/)
           .optional()
-          .describe("Only count trials/purchases/new users from this 2-letter country."),
+          .describe("Only count trials/purchases/new users from this 2-letter country. Ignored if entryId is set."),
       },
     },
     async ({
       bundleId,
+      entryId,
       startDate,
       endDate,
       country,
     }: {
       bundleId?: string;
-      startDate: string;
-      endDate: string;
+      entryId?: string;
+      startDate?: string;
+      endDate?: string;
       country?: string;
     }) => {
       const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
@@ -113,22 +129,56 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
 
       if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
 
-      const cleanedStartDate = parseDate(startDate);
+      let cleanedStartDate: Date | null;
+      let cleanedEndDate: Date | null;
+      let countries: string[] | null;
+      let entry: { id: string; label: string } | null = null;
 
-      if (!cleanedStartDate) return textResult("startDate is not a valid date");
+      if (entryId) {
+        const logEntry = await prisma.optimizationLogEntry.findUnique({ where: { id: entryId } });
 
-      const cleanedEndDate = parseDate(endDate);
+        if (!logEntry || logEntry.bundleId !== app.bundleId) return textResult("Entry not found");
 
-      if (!cleanedEndDate) return textResult("endDate is not a valid date");
+        cleanedStartDate = logEntry.startDate;
+        cleanedEndDate = logEntry.endDate ?? new Date();
+        countries = logEntry.countries.length ? logEntry.countries : null;
+        entry = { id: logEntry.id, label: logEntry.label };
+      } else {
+        if (!startDate || !endDate) return textResult("Either entryId, or both startDate and endDate, are required");
 
-      const counts = await computeOptimizationLogTrialCounts(
-        app.bundleId,
-        cleanedStartDate,
-        cleanedEndDate,
-        country ? country.toUpperCase() : null,
+        cleanedStartDate = parseDate(startDate);
+
+        if (!cleanedStartDate) return textResult("startDate is not a valid date");
+
+        cleanedEndDate = parseDate(endDate);
+
+        if (!cleanedEndDate) return textResult("endDate is not a valid date");
+
+        countries = country ? [country.toUpperCase()] : null;
+      }
+
+      const counts = await computeOptimizationLogTrialCounts(app.bundleId, cleanedStartDate, cleanedEndDate, countries);
+
+      const totals = counts.reduce(
+        (sum, day) => ({
+          trials: sum.trials + day.trials,
+          lifetimes: sum.lifetimes + day.lifetimes,
+          subscriptions: sum.subscriptions + day.subscriptions,
+          newUsers: sum.newUsers + day.newUsers,
+          totalConv: sum.totalConv + day.totalConv,
+          adjustedConv: sum.adjustedConv + day.adjustedConv,
+        }),
+        { trials: 0, lifetimes: 0, subscriptions: 0, newUsers: 0, totalConv: 0, adjustedConv: 0 },
       );
 
-      return jsonResult({ counts });
+      return jsonResult({
+        entry,
+        startDate: toDateOnly(cleanedStartDate),
+        endDate: toDateOnly(cleanedEndDate),
+        countries,
+        totals,
+        counts,
+      });
     },
   );
 

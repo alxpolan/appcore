@@ -32,13 +32,28 @@ interface CohortTransaction {
   occurredAt: Date;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function seedEmptyDays(countsByDay: Map<string, MutableDayCounts>, startDate: Date, endDate: Date): void {
+  const start = new Date(startDate.toISOString().slice(0, 10));
+  const end = new Date(endDate.toISOString().slice(0, 10));
+
+  for (let t = start.getTime(); t <= end.getTime(); t += DAY_MS) {
+    const day = new Date(t).toISOString().slice(0, 10);
+
+    if (!countsByDay.has(day)) countsByDay.set(day, emptyDayCounts());
+  }
+}
+
 export async function computeOptimizationLogTrialCounts(
   bundleId: string,
   startDate: Date,
   endDate: Date,
-  countryFilter: string | null,
+  countries: string[] | null,
 ): Promise<OptimizationLogDayCounts[]> {
   const countsByDay = new Map<string, MutableDayCounts>();
+
+  seedEmptyDays(countsByDay, startDate, endDate);
 
   const familySharedCustomers = await prisma.revenueCatCustomer.findMany({
     where: { bundleId, isFamilyShared: true },
@@ -53,7 +68,7 @@ export async function computeOptimizationLogTrialCounts(
       eventType: { in: ["INITIAL_PURCHASE", "NON_RENEWING_PURCHASE"] },
       occurredAt: { gte: startDate, lte: endDate },
       ...(familySharedIds.length ? { customerId: { notIn: familySharedIds } } : {}),
-      ...(countryFilter ? { country: countryFilter } : {}),
+      ...(countries?.length ? { country: { in: countries } } : {}),
     },
     select: { occurredAt: true, eventType: true, periodType: true },
   });
@@ -78,7 +93,7 @@ export async function computeOptimizationLogTrialCounts(
       bundleId,
       isFamilyShared: false,
       firstSeenAt: { gte: startDate, lte: endDate },
-      ...(countryFilter ? { country: countryFilter } : {}),
+      ...(countries?.length ? { country: { in: countries } } : {}),
     },
     select: { customerId: true, firstSeenAt: true },
   });
