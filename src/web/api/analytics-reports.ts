@@ -129,25 +129,10 @@ analyticsRouter.get("/paying-users-by-country", ...requireBundleAccess("query"),
     if (since) dateFilter.gte = since;
     if (until) dateFilter.lte = until;
 
-    const [ascRows, rcRows] = await Promise.all([
-      prisma.appStoreCommercePurchase.groupBy({
-        by: ["territory"],
-        where: { bundleId, ...(Object.keys(dateFilter).length ? { reportDate: dateFilter } : {}) },
-        _sum: { payingUsers: true },
-      }),
-      prisma.revenueCatTransaction.findMany({
-        where: { bundleId, ...(Object.keys(dateFilter).length ? { occurredAt: dateFilter } : {}) },
-        select: { country: true, customerId: true, eventType: true, periodType: true, proceedsUsd: true },
-      }),
-    ]);
-
-    const payingByCountry = new Map<string, number>();
-
-    for (const row of ascRows) {
-      const country = row.territory.toUpperCase();
-
-      payingByCountry.set(country, (payingByCountry.get(country) ?? 0) + (row._sum.payingUsers ?? 0));
-    }
+    const rcRows = await prisma.revenueCatTransaction.findMany({
+      where: { bundleId, ...(Object.keys(dateFilter).length ? { occurredAt: dateFilter } : {}) },
+      select: { country: true, customerId: true, eventType: true, periodType: true, proceedsUsd: true },
+    });
 
     const rcPayingCustomers = new Map<string, Set<string>>();
     const rcTrialCustomers = new Map<string, Set<string>>();
@@ -173,16 +158,12 @@ analyticsRouter.get("/paying-users-by-country", ...requireBundleAccess("query"),
       }
     }
 
-    for (const [country, customers] of rcPayingCustomers) {
-      payingByCountry.set(country, (payingByCountry.get(country) ?? 0) + customers.size);
-    }
-
-    const allCountries = new Set([...payingByCountry.keys(), ...rcTrialCustomers.keys()]);
+    const allCountries = new Set([...rcPayingCustomers.keys(), ...rcTrialCustomers.keys()]);
 
     const countries = Array.from(allCountries)
       .map((country) => ({
         country,
-        payingUsers: payingByCountry.get(country) ?? 0,
+        payingUsers: rcPayingCustomers.get(country)?.size ?? 0,
         hadTrial: (rcTrialCustomers.get(country)?.size ?? 0) > 0,
       }))
       .sort((a, b) => b.payingUsers - a.payingUsers);

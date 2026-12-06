@@ -56,7 +56,7 @@ export default function PayingUsersMap({ data }: Props) {
 
       if (!numeric) continue;
 
-      map.set(String(Number(numeric)), row);
+      map.set(numeric, row);
     }
 
     return map;
