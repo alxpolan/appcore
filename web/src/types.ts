@@ -128,6 +128,7 @@ export interface TrialPotential {
 export interface AnalyticsSummary {
   totalDownloads: number;
   totalProceeds: number;
+  totalRevenue: number;
   totalImpressions: number;
   totalPageViews: number;
   totalSessions: number;

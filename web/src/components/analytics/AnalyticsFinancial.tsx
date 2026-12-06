@@ -201,11 +201,17 @@ export default function AnalyticsFinancial({ addToast }: Props) {
 
   const financialContent = (
     <>
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-5">
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-4 mb-5">
         <StatCard
           label="Revenue"
+          value={summaryLoading ? "—" : fmtRevenue(effSummary?.totalRevenue ?? 0)}
+          sub={`${rangeLabel(range)} · gross, before Apple's cut`}
+          icon={<DollarSign className="w-4 h-4" />}
+        />
+        <StatCard
+          label="Proceeds"
           value={summaryLoading ? "—" : fmtRevenue(effSummary?.totalProceeds ?? 0)}
-          sub={rangeLabel(range)}
+          sub={`${rangeLabel(range)} · net, after Apple's cut`}
           icon={<DollarSign className="w-4 h-4" />}
         />
         <StatCard

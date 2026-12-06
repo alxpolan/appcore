@@ -60,7 +60,7 @@ analyticsRouter.get("/summary", ...requireBundleAccess("query"), async (req, res
           bundleId,
           ...(Object.keys(dateFilter).length ? { reportDate: dateFilter } : {}),
         },
-        _sum: { payingUsers: true, proceedsUsd: true },
+        _sum: { payingUsers: true, proceedsUsd: true, salesUsd: true },
       }),
       minOsMajor != null
         ? prisma.appStoreAnalyticsPlatform.groupBy({
@@ -74,7 +74,7 @@ analyticsRouter.get("/summary", ...requireBundleAccess("query"), async (req, res
         : Promise.resolve([]),
       prisma.revenueCatTransaction.aggregate({
         where: rcWhere,
-        _sum: { proceedsUsd: true },
+        _sum: { proceedsUsd: true, grossUsd: true },
       }),
       prisma.revenueCatTransaction.groupBy({ by: ["customerId"], where: rcWhere }),
     ]);
@@ -100,6 +100,7 @@ analyticsRouter.get("/summary", ...requireBundleAccess("query"), async (req, res
     res.json({
       totalDownloads: downloads,
       totalProceeds: (metricAgg._sum.proceeds ?? 0) + (purchaseAgg._sum.proceedsUsd ?? 0) + (rcAgg._sum.proceedsUsd ?? 0),
+      totalRevenue: (purchaseAgg._sum.salesUsd ?? 0) + (rcAgg._sum.grossUsd ?? 0),
       totalImpressions: impressions,
       totalPageViews: pageViews,
       totalTaps: metricAgg._sum.taps ?? 0,
