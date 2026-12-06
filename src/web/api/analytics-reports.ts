@@ -118,6 +118,69 @@ analyticsRouter.get("/summary", ...requireBundleAccess("query"), async (req, res
   }
 });
 
+analyticsRouter.get("/paying-users-by-country", ...requireBundleAccess("query"), async (req, res) => {
+  try {
+    const bundleId = req.bundleApp!.bundleId;
+    const anchor = await getAnchorDate(bundleId);
+    const since = resolveSince(req.query, anchor);
+    const until = resolveUntil(req.query);
+    const dateFilter: Record<string, Date> = {};
+
+    if (since) dateFilter.gte = since;
+    if (until) dateFilter.lte = until;
+
+    const rcGapStart = await revenueCatGapStart(bundleId);
+    const rcWhere = {
+      ...revenueCatGapWhere(bundleId, rcGapStart),
+      ...(Object.keys(dateFilter).length ? { occurredAt: dateFilter } : {}),
+    };
+
+    const [ascRows, rcRows] = await Promise.all([
+      prisma.appStoreCommercePurchase.groupBy({
+        by: ["territory"],
+        where: { bundleId, ...(Object.keys(dateFilter).length ? { reportDate: dateFilter } : {}) },
+        _sum: { payingUsers: true },
+      }),
+      prisma.revenueCatTransaction.findMany({
+        where: rcWhere,
+        select: { country: true, customerId: true },
+      }),
+    ]);
+
+    const countsByCountry = new Map<string, number>();
+
+    for (const row of ascRows) {
+      const country = row.territory.toUpperCase();
+
+      countsByCountry.set(country, (countsByCountry.get(country) ?? 0) + (row._sum.payingUsers ?? 0));
+    }
+
+    const rcCustomersByCountry = new Map<string, Set<string>>();
+
+    for (const row of rcRows) {
+      if (!row.country) continue;
+
+      const country = row.country.toUpperCase();
+      const customers = rcCustomersByCountry.get(country) ?? new Set<string>();
+
+      customers.add(row.customerId);
+      rcCustomersByCountry.set(country, customers);
+    }
+
+    for (const [country, customers] of rcCustomersByCountry) {
+      countsByCountry.set(country, (countsByCountry.get(country) ?? 0) + customers.size);
+    }
+
+    const countries = Array.from(countsByCountry.entries())
+      .map(([country, payingUsers]) => ({ country, payingUsers }))
+      .sort((a, b) => b.payingUsers - a.payingUsers);
+
+    res.json({ countries });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
+});
+
 analyticsRouter.get("/all", async (req, res) => {
   try {
     const ownApps = await getOwnTeamApps({ role: req.user!.role, teamId: req.user!.teamId });

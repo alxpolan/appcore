@@ -7,6 +7,7 @@ import type {
   DashboardData,
   DownloadsData,
   LtvData,
+  PayingUsersByCountry,
   PurchaseData,
   TrialPotential,
 } from "../../types";
@@ -23,6 +24,7 @@ import { type RangeKey, RANGE_OPTIONS, rangeToParams, rangeLabel } from "../../u
 import DemoModeFrame from "../DemoModeFrame";
 import AscConnectCard from "../AscConnectCard";
 import { TransactionTypeBadge } from "../TransactionTypeBadge";
+import PayingUsersMap from "./PayingUsersMap";
 import {
   generateDemoDownloads,
   generateDemoSummary,
@@ -117,6 +119,9 @@ export default function AnalyticsFinancial({ addToast }: Props) {
     `/analytics/downloads?bundleId=${bundleId}${params}`,
   );
   const { data: ltv, refetch: refetchLtv } = useApi<LtvData>(`/analytics/ltv?bundleId=${bundleId}${params}`);
+  const { data: payingUsersByCountry } = useApi<{ countries: PayingUsersByCountry[] }>(
+    `/analytics/paying-users-by-country?bundleId=${bundleId}${params}`,
+  );
   const {
     data: purchases,
     loading: purchasesLoading,
@@ -239,6 +244,10 @@ export default function AnalyticsFinancial({ addToast }: Props) {
           icon={<Hourglass className="w-4 h-4" />}
         />
       </div>
+
+      {(payingUsersByCountry?.countries.length ?? 0) > 0 && (
+        <PayingUsersMap data={payingUsersByCountry!.countries} />
+      )}
 
       {(effTrialPotential?.countryTotals.length ?? 0) > 0 && (
         <details className={`mb-5 bg-white dark:bg-[#1c2028] border ${borderDefault} rounded-2xl px-5 py-4`}>

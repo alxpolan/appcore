@@ -125,6 +125,11 @@ export interface TrialPotential {
   }[];
 }
 
+export interface PayingUsersByCountry {
+  country: string;
+  payingUsers: number;
+}
+
 export interface AnalyticsSummary {
   totalDownloads: number;
   totalProceeds: number;
