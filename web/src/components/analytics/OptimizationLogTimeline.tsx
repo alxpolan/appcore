@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Globe, Maximize2, Minimize2, Plus, Trash2 } from "lucide-react";
 import { apiDelete, apiPost, apiPut, useApi } from "../../hooks/useApi";
@@ -12,6 +12,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const LABEL_COL_WIDTH = 150;
 const DOMAIN_PADDING_DAYS = 3;
 const DEFAULT_DOMAIN_DAYS = 60;
+const MIN_PX_PER_DAY = 3;
+const MAX_PX_PER_DAY = 200;
+const ZOOM_STEP = 1.15;
 
 interface LaneConfig {
   lane: OptimizationLogLane;
@@ -126,8 +129,10 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   const [countryFilter, setCountryFilter] = useState("");
   const [countryFilterOpen, setCountryFilterOpen] = useState(false);
   const [paneRect, setPaneRect] = useState<{ top: number; left: number; right: number; bottom: number } | null>(null);
+  const [pixelsPerDay, setPixelsPerDay] = useState<number | null>(null);
   const isDark = useDarkMode();
   const countryFilterRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useClickOutside(
     countryFilterRef,
@@ -159,9 +164,87 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   }, [fullscreen]);
 
   const { start: domainStart, end: domainEnd, ticks } = useMemo(() => buildDomain(entries), [entries]);
-  const todayPct = pct(new Date(), domainStart, domainEnd);
   const domainStartIso = toIsoDate(domainStart);
   const domainEndIso = toIsoDate(domainEnd);
+  const totalDomainDays = (domainEnd.getTime() - domainStart.getTime()) / DAY_MS;
+
+  useLayoutEffect(() => {
+    if (!fullscreen) setPixelsPerDay(null);
+  }, [fullscreen]);
+
+  useLayoutEffect(() => {
+    if (!fullscreen || pixelsPerDay !== null) return;
+
+    const el = scrollContainerRef.current;
+
+    if (!el) return;
+
+    const availableWidth = el.clientWidth - LABEL_COL_WIDTH;
+    const fit = availableWidth / totalDomainDays;
+
+    setPixelsPerDay(Math.min(MAX_PX_PER_DAY, Math.max(MIN_PX_PER_DAY, fit)));
+  }, [fullscreen, pixelsPerDay, totalDomainDays]);
+
+  useEffect(() => {
+    if (!fullscreen || pixelsPerDay === null) return;
+
+    const el = scrollContainerRef.current;
+
+    if (!el) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+
+      e.preventDefault();
+
+      const rect = el.getBoundingClientRect();
+      const cursorViewportX = e.clientX - rect.left;
+      const trackX = cursorViewportX + el.scrollLeft - LABEL_COL_WIDTH;
+      const dayAtCursor = trackX / pixelsPerDay;
+
+      const zoomFactor = e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
+      const nextPixelsPerDay = Math.min(MAX_PX_PER_DAY, Math.max(MIN_PX_PER_DAY, pixelsPerDay * zoomFactor));
+
+      setPixelsPerDay(nextPixelsPerDay);
+
+      requestAnimationFrame(() => {
+        el.scrollLeft = dayAtCursor * nextPixelsPerDay + LABEL_COL_WIDTH - cursorViewportX;
+      });
+    };
+
+    el.addEventListener("wheel", handleWheel, { passive: false });
+
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [fullscreen, pixelsPerDay]);
+
+  const zoomActive = fullscreen && pixelsPerDay !== null;
+  const trackWidthPx = zoomActive ? totalDomainDays * pixelsPerDay! : null;
+
+  function leftStyle(date: Date): string {
+    if (zoomActive) {
+      const days = (date.getTime() - domainStart.getTime()) / DAY_MS;
+
+      return `${days * pixelsPerDay!}px`;
+    }
+
+    return `${pct(date, domainStart, domainEnd)}%`;
+  }
+
+  function spanStyle(start: Date, end: Date, minPx: number): { left: string; width: string } {
+    if (zoomActive) {
+      const leftDays = (start.getTime() - domainStart.getTime()) / DAY_MS;
+      const widthDays = (end.getTime() - start.getTime()) / DAY_MS;
+
+      return { left: `${leftDays * pixelsPerDay!}px`, width: `${Math.max(widthDays * pixelsPerDay!, minPx)}px` };
+    }
+
+    const leftPct = pct(start, domainStart, domainEnd);
+    const rightPct = pct(end, domainStart, domainEnd);
+
+    return { left: `${leftPct}%`, width: `${Math.max(rightPct - leftPct, 1.5)}%` };
+  }
+
+  const todayLeft = leftStyle(new Date());
 
   const { data: trialData } = useApi<{ counts: OptimizationLogTrialCount[] }>(
     `/posthog/optimization-log/trial-counts?bundleId=${encodeURIComponent(bundleId)}&start=${domainStartIso}&end=${domainEndIso}${
@@ -174,7 +257,9 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   const activeBarMode = TRIAL_BAR_MODES.find((m) => m.mode === trialBarMode)!;
   const barValues = trialCounts.map(activeBarMode.value);
   const maxTrialCount = (barValues.length ? Math.max(...barValues) : 0) || 1;
-  const dayWidthPct = Math.max((DAY_MS / (domainEnd.getTime() - domainStart.getTime())) * 100 * 0.7, 0.3);
+  const dayWidthStyle = zoomActive
+    ? `${pixelsPerDay! * 0.7}px`
+    : `${Math.max((DAY_MS / (domainEnd.getTime() - domainStart.getTime())) * 100 * 0.7, 0.3)}%`;
 
   const allCountries = useMemo(
     () => [...new Set(entries.flatMap((e) => e.countries))].sort(),
@@ -366,10 +451,16 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
 
   const body = (
     <>
-      <div className="px-5 py-4 overflow-x-auto">
-        <div className={fullscreen ? "min-w-[900px]" : "min-w-[700px]"}>
+      <div ref={scrollContainerRef} className="px-5 py-4 overflow-x-auto">
+        <div
+          className={zoomActive ? "" : fullscreen ? "min-w-[900px]" : "min-w-[700px]"}
+          style={zoomActive ? { width: LABEL_COL_WIDTH + trackWidthPx! } : undefined}
+        >
           <div className="flex items-center border-b border-[#f3f4f6] dark:border-[#2a2f3d]">
-            <div className="shrink-0 grid grid-cols-2 gap-1" style={{ width: LABEL_COL_WIDTH }}>
+            <div
+              className={`shrink-0 grid grid-cols-2 gap-1 ${zoomActive ? "sticky left-0 z-10 bg-white dark:bg-[#0f1117]" : ""}`}
+              style={{ width: LABEL_COL_WIDTH }}
+            >
               {TRIAL_BAR_MODES.map((m) => (
                 <button
                   key={m.mode}
@@ -389,10 +480,9 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
             <div className="relative flex-1 h-14">
               <div
                 className="absolute top-0 bottom-0 w-px bg-[#e5e7eb] dark:bg-[#2a2f3d]"
-                style={{ left: `${todayPct}%` }}
+                style={{ left: todayLeft }}
               />
               {trialCounts.map((c) => {
-                const left = pct(new Date(c.date), domainStart, domainEnd);
                 const count = activeBarMode.value(c);
                 const heightPct = (count / maxTrialCount) * 100;
 
@@ -407,8 +497,8 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
                     title={`${fmtShortDate(c.date)}: ${countLabel} — ${c.trials} trial(s), ${c.lifetimes} lifetime(s), ${c.subscriptions} subscription(s), ${c.newUsers} new user(s), ${c.totalConv} total conv, ${c.adjustedConv} adjusted conv`}
                     className="absolute bottom-1 rounded-t-[2px]"
                     style={{
-                      left: `${left}%`,
-                      width: `${dayWidthPct}%`,
+                      left: leftStyle(new Date(c.date)),
+                      width: dayWidthStyle,
                       height: `${Math.max(heightPct, 4)}%`,
                       backgroundColor: isDark ? "#5c6478" : "#9ca3af",
                     }}
@@ -424,7 +514,9 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
             return (
               <div key={laneCfg.lane} className="flex items-center border-b border-[#f3f4f6] dark:border-[#2a2f3d] last:border-b-0">
                 <div
-                  className={`shrink-0 flex items-center justify-between gap-1 pr-3 text-[12px] font-medium ${textSecondary}`}
+                  className={`shrink-0 flex items-center justify-between gap-1 pr-3 text-[12px] font-medium ${textSecondary} ${
+                    zoomActive ? "sticky left-0 z-10 bg-white dark:bg-[#0f1117]" : ""
+                  }`}
                   style={{ width: LABEL_COL_WIDTH }}
                 >
                   <span>{laneCfg.label}</span>
@@ -440,12 +532,14 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
                 <div className="relative flex-1 h-14">
                   <div
                     className="absolute top-0 bottom-0 w-px bg-[#e5e7eb] dark:bg-[#2a2f3d]"
-                    style={{ left: `${todayPct}%` }}
+                    style={{ left: todayLeft }}
                   />
                   {laneEntries.map((entry, index) => {
-                    const left = pct(new Date(entry.startDate), domainStart, domainEnd);
-                    const right = pct(new Date(entry.endDate ?? new Date()), domainStart, domainEnd);
-                    const width = Math.max(right - left, 1.5);
+                    const { left, width } = spanStyle(
+                      new Date(entry.startDate),
+                      new Date(entry.endDate ?? new Date()),
+                      18,
+                    );
                     const base = isDark ? laneCfg.dark : laneCfg.light;
                     const color = index % 2 === 1 ? `${base}99` : base;
 
@@ -462,7 +556,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
                         className={`absolute top-1/2 -translate-y-1/2 h-7 rounded-full px-2.5 text-[11px] font-medium overflow-hidden hover:brightness-95 transition-[filter] flex items-center gap-1 ${
                           laneCfg.darkText ? "text-[#1a1310]" : "text-white"
                         }`}
-                        style={{ left: `${left}%`, width: `${width}%`, backgroundColor: color }}
+                        style={{ left, width, backgroundColor: color }}
                       >
                         {entry.countries.length > 0 && (
                           <span className="flex items-center -space-x-1 shrink-0">
@@ -489,13 +583,16 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
           })}
 
           <div className="flex items-center pt-2">
-            <div className="shrink-0" style={{ width: LABEL_COL_WIDTH }} />
+            <div
+              className={`shrink-0 ${zoomActive ? "sticky left-0 z-10 bg-white dark:bg-[#0f1117]" : ""}`}
+              style={{ width: LABEL_COL_WIDTH }}
+            />
             <div className="relative flex-1 h-5">
               {ticks.map((tick) => (
                 <span
                   key={tick.getTime()}
                   className={`absolute -translate-x-1/2 text-[11px] ${textMuted}`}
-                  style={{ left: `${pct(tick, domainStart, domainEnd)}%` }}
+                  style={{ left: leftStyle(tick) }}
                 >
                   {fmtShortDate(tick.toISOString())}
                 </span>
