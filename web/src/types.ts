@@ -128,6 +128,7 @@ export interface TrialPotential {
 export interface PayingUsersByCountry {
   country: string;
   payingUsers: number;
+  hadTrial: boolean;
 }
 
 export interface AnalyticsSummary {

@@ -12,6 +12,8 @@ const SEQ_LIGHT: [string, string] = ["#cde2fb", "#0d366b"];
 const SEQ_DARK: [string, string] = ["#104281", "#86b6ef"];
 const EMPTY_LIGHT = "#f3f4f6";
 const EMPTY_DARK = "#20242e";
+const TRIAL_ONLY_LIGHT = "#eda100";
+const TRIAL_ONLY_DARK = "#c98500";
 
 function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
@@ -35,6 +37,7 @@ interface HoverState {
   y: number;
   country: string;
   payingUsers: number;
+  hadTrial: boolean;
 }
 
 interface Props {
@@ -62,12 +65,18 @@ export default function PayingUsersMap({ data }: Props) {
   const maxPayingUsers = Math.max(1, ...data.map((d) => d.payingUsers));
   const [lo, hi] = isDark ? SEQ_DARK : SEQ_LIGHT;
 
-  const colorForValue = (value: number): string => {
-    if (value <= 0) return isDark ? EMPTY_DARK : EMPTY_LIGHT;
+  const colorForRow = (row: PayingUsersByCountry | undefined): string => {
+    const payingUsers = row?.payingUsers ?? 0;
 
-    const t = Math.sqrt(value / maxPayingUsers);
+    if (payingUsers > 0) {
+      const t = Math.sqrt(payingUsers / maxPayingUsers);
 
-    return mixColor(lo, hi, t);
+      return mixColor(lo, hi, t);
+    }
+
+    if (row?.hadTrial) return isDark ? TRIAL_ONLY_DARK : TRIAL_ONLY_LIGHT;
+
+    return isDark ? EMPTY_DARK : EMPTY_LIGHT;
   };
 
   return (
@@ -84,13 +93,12 @@ export default function PayingUsersMap({ data }: Props) {
             {({ geographies }) =>
               geographies.map((geo) => {
                 const row = dataByNumericId.get(String(geo.id));
-                const value = row?.payingUsers ?? 0;
 
                 return (
                   <Geography
                     key={geo.rsmKey}
                     geography={geo}
-                    fill={colorForValue(value)}
+                    fill={colorForRow(row)}
                     stroke={isDark ? "#0f1117" : "#ffffff"}
                     strokeWidth={0.5}
                     className="outline-none transition-[filter] hover:brightness-90 cursor-default"
@@ -99,7 +107,8 @@ export default function PayingUsersMap({ data }: Props) {
                         x: e.clientX,
                         y: e.clientY,
                         country: row ? countryName(row.country) : (geo.properties?.name ?? "Unknown"),
-                        payingUsers: value,
+                        payingUsers: row?.payingUsers ?? 0,
+                        hadTrial: row?.hadTrial ?? false,
                       })
                     }
                     onMouseMove={(e) => setHover((h) => (h ? { ...h, x: e.clientX, y: e.clientY } : h))}
@@ -118,15 +127,31 @@ export default function PayingUsersMap({ data }: Props) {
           >
             <div className="font-semibold">{hover.country}</div>
             <div className="text-white/70">
-              {fmtNumber(hover.payingUsers)} paying user{hover.payingUsers === 1 ? "" : "s"}
+              {hover.payingUsers > 0
+                ? `${fmtNumber(hover.payingUsers)} paying user${hover.payingUsers === 1 ? "" : "s"}`
+                : hover.hadTrial
+                  ? "Trial started, never converted"
+                  : "No activity"}
             </div>
           </div>
         )}
 
-        <div className="flex items-center gap-2 mt-2 text-[11px]">
-          <span className={textMuted}>0</span>
-          <div className="flex-1 h-2 rounded-full" style={{ background: `linear-gradient(to right, ${lo}, ${hi})` }} />
-          <span className={textMuted}>{fmtNumber(maxPayingUsers)}</span>
+        <div className="flex items-center gap-4 mt-2 text-[11px]">
+          <div className="flex items-center gap-2 flex-1">
+            <span className={textMuted}>0</span>
+            <div
+              className="flex-1 h-2 rounded-full"
+              style={{ background: `linear-gradient(to right, ${lo}, ${hi})` }}
+            />
+            <span className={textMuted}>{fmtNumber(maxPayingUsers)}</span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span
+              className="w-2.5 h-2.5 rounded-full"
+              style={{ backgroundColor: isDark ? TRIAL_ONLY_DARK : TRIAL_ONLY_LIGHT }}
+            />
+            <span className={textMuted}>Trial, never paid</span>
+          </div>
         </div>
       </div>
     </div>

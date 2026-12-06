@@ -129,12 +129,6 @@ analyticsRouter.get("/paying-users-by-country", ...requireBundleAccess("query"),
     if (since) dateFilter.gte = since;
     if (until) dateFilter.lte = until;
 
-    const rcGapStart = await revenueCatGapStart(bundleId);
-    const rcWhere = {
-      ...revenueCatGapWhere(bundleId, rcGapStart),
-      ...(Object.keys(dateFilter).length ? { occurredAt: dateFilter } : {}),
-    };
-
     const [ascRows, rcRows] = await Promise.all([
       prisma.appStoreCommercePurchase.groupBy({
         by: ["territory"],
@@ -142,37 +136,55 @@ analyticsRouter.get("/paying-users-by-country", ...requireBundleAccess("query"),
         _sum: { payingUsers: true },
       }),
       prisma.revenueCatTransaction.findMany({
-        where: rcWhere,
-        select: { country: true, customerId: true },
+        where: { bundleId, ...(Object.keys(dateFilter).length ? { occurredAt: dateFilter } : {}) },
+        select: { country: true, customerId: true, eventType: true, periodType: true, proceedsUsd: true },
       }),
     ]);
 
-    const countsByCountry = new Map<string, number>();
+    const payingByCountry = new Map<string, number>();
 
     for (const row of ascRows) {
       const country = row.territory.toUpperCase();
 
-      countsByCountry.set(country, (countsByCountry.get(country) ?? 0) + (row._sum.payingUsers ?? 0));
+      payingByCountry.set(country, (payingByCountry.get(country) ?? 0) + (row._sum.payingUsers ?? 0));
     }
 
-    const rcCustomersByCountry = new Map<string, Set<string>>();
+    const rcPayingCustomers = new Map<string, Set<string>>();
+    const rcTrialCustomers = new Map<string, Set<string>>();
 
     for (const row of rcRows) {
       if (!row.country) continue;
 
       const country = row.country.toUpperCase();
-      const customers = rcCustomersByCountry.get(country) ?? new Set<string>();
+      const isTrial = row.eventType === "INITIAL_PURCHASE" && row.periodType === "TRIAL";
 
-      customers.add(row.customerId);
-      rcCustomersByCountry.set(country, customers);
+      if (isTrial) {
+        const set = rcTrialCustomers.get(country) ?? new Set<string>();
+
+        set.add(row.customerId);
+        rcTrialCustomers.set(country, set);
+      }
+
+      if (row.proceedsUsd > 0) {
+        const set = rcPayingCustomers.get(country) ?? new Set<string>();
+
+        set.add(row.customerId);
+        rcPayingCustomers.set(country, set);
+      }
     }
 
-    for (const [country, customers] of rcCustomersByCountry) {
-      countsByCountry.set(country, (countsByCountry.get(country) ?? 0) + customers.size);
+    for (const [country, customers] of rcPayingCustomers) {
+      payingByCountry.set(country, (payingByCountry.get(country) ?? 0) + customers.size);
     }
 
-    const countries = Array.from(countsByCountry.entries())
-      .map(([country, payingUsers]) => ({ country, payingUsers }))
+    const allCountries = new Set([...payingByCountry.keys(), ...rcTrialCustomers.keys()]);
+
+    const countries = Array.from(allCountries)
+      .map((country) => ({
+        country,
+        payingUsers: payingByCountry.get(country) ?? 0,
+        hadTrial: (rcTrialCustomers.get(country)?.size ?? 0) > 0,
+      }))
       .sort((a, b) => b.payingUsers - a.payingUsers);
 
     res.json({ countries });
