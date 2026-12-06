@@ -195,6 +195,10 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
         bundleId: z.string().optional().describe("App bundle ID. Uses the user's default app if omitted."),
         lane: laneSchema,
         label: z.string().min(1).describe("Short description of the change, e.g. 'Hard Paywall' or 'New ads UK'."),
+        notes: z
+          .string()
+          .optional()
+          .describe("Longer free-text detail, only shown when the entry is clicked open (not on the timeline bar)."),
         countries: countriesSchema.optional(),
         startDate: z.string().describe("Start date, e.g. '2026-11-19'."),
         endDate: z.string().optional().describe("End date, e.g. '2026-11-30'. Omit if still ongoing."),
@@ -204,6 +208,7 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       bundleId,
       lane,
       label,
+      notes,
       countries,
       startDate,
       endDate,
@@ -211,6 +216,7 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       bundleId?: string;
       lane: OptimizationLogLane;
       label: string;
+      notes?: string;
       countries?: string[];
       startDate: string;
       endDate?: string;
@@ -242,6 +248,7 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
           bundleId: app.bundleId,
           lane,
           label: label.trim(),
+          notes: notes?.trim() || null,
           countries: cleanedCountries,
           startDate: cleanedStartDate,
           endDate: cleanedEndDate,
@@ -269,6 +276,11 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
         entryId: z.string().describe("Entry ID, from list_optimization_log_entries."),
         lane: laneSchema.optional(),
         label: z.string().min(1).optional().describe("New label."),
+        notes: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("New notes text, only shown when the entry is clicked open. Pass null to clear it."),
         countries: countriesSchema.optional(),
         startDate: z.string().optional().describe("New start date, e.g. '2026-11-19'."),
         endDate: z.string().nullable().optional().describe("New end date, or null to mark it as still ongoing."),
@@ -279,6 +291,7 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       entryId,
       lane,
       label,
+      notes,
       countries,
       startDate,
       endDate,
@@ -287,6 +300,7 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       entryId: string;
       lane?: OptimizationLogLane;
       label?: string;
+      notes?: string | null;
       countries?: string[];
       startDate?: string;
       endDate?: string | null;
@@ -306,6 +320,7 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       const data: {
         lane?: OptimizationLogLane;
         label?: string;
+        notes?: string | null;
         countries?: string[];
         startDate?: Date;
         endDate?: Date | null;
@@ -313,6 +328,7 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
 
       if (lane !== undefined) data.lane = lane;
       if (label !== undefined) data.label = label.trim();
+      if (notes !== undefined) data.notes = notes?.trim() || null;
       if (countries !== undefined) data.countries = [...new Set(countries.map((c) => c.toUpperCase()))];
 
       if (startDate !== undefined) {

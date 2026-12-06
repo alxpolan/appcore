@@ -101,6 +101,7 @@ interface EditorState {
   id: string | null;
   lane: OptimizationLogLane;
   label: string;
+  notes: string;
   countries: string;
   startDate: string;
   endDate: string;
@@ -204,7 +205,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   }, [visibleEntries]);
 
   const openAdd = (lane: OptimizationLogLane) => {
-    setEditor({ id: null, lane, label: "", countries: "", startDate: toIsoDate(new Date()), endDate: "" });
+    setEditor({ id: null, lane, label: "", notes: "", countries: "", startDate: toIsoDate(new Date()), endDate: "" });
   };
 
   const openEdit = (entry: OptimizationLogEntry) => {
@@ -212,6 +213,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
       id: entry.id,
       lane: entry.lane,
       label: entry.label,
+      notes: entry.notes ?? "",
       countries: entry.countries.join(", "),
       startDate: entry.startDate.slice(0, 10),
       endDate: entry.endDate ? entry.endDate.slice(0, 10) : "",
@@ -240,6 +242,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
         bundleId,
         lane: editor.lane,
         label: editor.label.trim(),
+        notes: editor.notes.trim() || null,
         countries: parseCountriesInput(editor.countries),
         startDate: editor.startDate,
         endDate: editor.endDate || null,
@@ -515,6 +518,13 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
             onChange={(e) => setEditor({ ...editor, label: e.target.value })}
             placeholder="z.B. Hard Paywall"
             className={`${inputCls} h-8 !py-1 text-[13px] w-56`}
+          />
+          <textarea
+            value={editor.notes}
+            onChange={(e) => setEditor({ ...editor, notes: e.target.value })}
+            placeholder="Notizen (nur beim Öffnen des Eintrags sichtbar)"
+            rows={2}
+            className={`${inputCls} w-full !py-1.5 text-[12px] resize-y`}
           />
           <input
             type="text"

@@ -57,9 +57,10 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
 });
 
 postHogRouter.post("/optimization-log", bundleAccess("body", "bundleId"), async (req, res) => {
-  const { lane, label, countries, startDate, endDate } = req.body as {
+  const { lane, label, notes, countries, startDate, endDate } = req.body as {
     lane?: string;
     label?: string;
+    notes?: string | null;
     countries?: string[];
     startDate?: string;
     endDate?: string | null;
@@ -67,6 +68,7 @@ postHogRouter.post("/optimization-log", bundleAccess("body", "bundleId"), async 
 
   const cleanedLane = parseLane(lane);
   const cleanedLabel = typeof label === "string" ? label.trim() : "";
+  const cleanedNotes = typeof notes === "string" && notes.trim() ? notes.trim() : null;
   const cleanedCountries = countries !== undefined ? parseCountries(countries) : [];
   const cleanedStartDate = parseDate(startDate);
   const cleanedEndDate = endDate ? parseDate(endDate) : null;
@@ -112,6 +114,7 @@ postHogRouter.post("/optimization-log", bundleAccess("body", "bundleId"), async 
       bundleId: req.bundleApp!.bundleId,
       lane: cleanedLane,
       label: cleanedLabel,
+      notes: cleanedNotes,
       countries: cleanedCountries,
       startDate: cleanedStartDate,
       endDate: cleanedEndDate,
@@ -123,9 +126,10 @@ postHogRouter.post("/optimization-log", bundleAccess("body", "bundleId"), async 
 
 postHogRouter.put("/optimization-log/:id", bundleAccess("body", "bundleId"), async (req, res) => {
   const id = req.params.id as string;
-  const { lane, label, countries, startDate, endDate } = req.body as {
+  const { lane, label, notes, countries, startDate, endDate } = req.body as {
     lane?: string;
     label?: string;
+    notes?: string | null;
     countries?: string[];
     startDate?: string;
     endDate?: string | null;
@@ -142,6 +146,7 @@ postHogRouter.put("/optimization-log/:id", bundleAccess("body", "bundleId"), asy
   const data: {
     lane?: OptimizationLogLane;
     label?: string;
+    notes?: string | null;
     countries?: string[];
     startDate?: Date;
     endDate?: Date | null;
@@ -169,6 +174,10 @@ postHogRouter.put("/optimization-log/:id", bundleAccess("body", "bundleId"), asy
     }
 
     data.label = cleanedLabel;
+  }
+
+  if (notes !== undefined) {
+    data.notes = typeof notes === "string" && notes.trim() ? notes.trim() : null;
   }
 
   if (countries !== undefined) {
