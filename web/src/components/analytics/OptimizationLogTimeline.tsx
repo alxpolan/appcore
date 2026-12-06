@@ -11,7 +11,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const LABEL_COL_WIDTH = 150;
 const DOMAIN_PADDING_DAYS = 3;
 const DEFAULT_DOMAIN_DAYS = 60;
-const MIN_COHORT_FOR_SCALE = 5;
 
 interface LaneConfig {
   lane: OptimizationLogLane;
@@ -156,9 +155,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
 
   const trialCounts = trialData?.counts ?? [];
   const activeBarMode = TRIAL_BAR_MODES.find((m) => m.mode === trialBarMode)!;
-  const isRateMode = trialBarMode === "totalConv" || trialBarMode === "adjustedConv";
-  const scaleCandidates = isRateMode ? trialCounts.filter((c) => c.newUsers >= MIN_COHORT_FOR_SCALE) : trialCounts;
-  const maxTrialCount = Math.max(1, ...(scaleCandidates.length ? scaleCandidates : trialCounts).map(activeBarMode.value));
+  const maxTrialCount = Math.max(1, ...trialCounts.map(activeBarMode.value));
   const dayWidthPct = Math.max((DAY_MS / (domainEnd.getTime() - domainStart.getTime())) * 100 * 0.7, 0.3);
 
   const entriesByLane = useMemo(() => {
@@ -297,7 +294,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
               {trialCounts.map((c) => {
                 const left = pct(new Date(c.date), domainStart, domainEnd);
                 const count = activeBarMode.value(c);
-                const heightPct = Math.min((count / maxTrialCount) * 100, 100);
+                const heightPct = (count / maxTrialCount) * 100;
 
                 if (count <= 0) return null;
 
