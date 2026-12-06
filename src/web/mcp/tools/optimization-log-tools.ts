@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod/v3";
 import { OptimizationLogLane } from "@prisma/client";
 import { prisma } from "../../../config";
+import { computeOptimizationLogTrialCounts } from "../../../services/optimization-log-trial-counts";
 import {
   appNotFoundWithListApps,
   getSettingsWithBundleId,
@@ -67,6 +68,67 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       });
 
       return jsonResult({ entries });
+    },
+  );
+
+  // @ts-ignore
+  server.registerTool(
+    "get_optimization_log_trial_counts",
+    {
+      description:
+        "Get the same per-day data behind the Change Log's Trials / +All / Total / Adj. bars for an app: for " +
+        "each day, trial starts, lifetime purchases, direct subscriptions, new users, and the Total Conv / " +
+        "Adjusted Conv cohort counts (see get_paywall_timing for how these are computed). Pass country to scope " +
+        "it to one country, matching the timeline's country filter.",
+      inputSchema: {
+        bundleId: z
+          .string()
+          .optional()
+          .describe("App bundle ID (e.g. 'com.example.myapp'). Uses the user's default app if omitted."),
+        startDate: z.string().describe("Start date, e.g. '2026-11-01'."),
+        endDate: z.string().describe("End date, e.g. '2026-12-05'."),
+        country: z
+          .string()
+          .regex(/^[A-Za-z]{2}$/)
+          .optional()
+          .describe("Only count trials/purchases/new users from this 2-letter country."),
+      },
+    },
+    async ({
+      bundleId,
+      startDate,
+      endDate,
+      country,
+    }: {
+      bundleId?: string;
+      startDate: string;
+      endDate: string;
+      country?: string;
+    }) => {
+      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+
+      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
+
+      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
+
+      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+
+      const cleanedStartDate = parseDate(startDate);
+
+      if (!cleanedStartDate) return textResult("startDate is not a valid date");
+
+      const cleanedEndDate = parseDate(endDate);
+
+      if (!cleanedEndDate) return textResult("endDate is not a valid date");
+
+      const counts = await computeOptimizationLogTrialCounts(
+        app.bundleId,
+        cleanedStartDate,
+        cleanedEndDate,
+        country ? country.toUpperCase() : null,
+      );
+
+      return jsonResult({ counts });
     },
   );
 
