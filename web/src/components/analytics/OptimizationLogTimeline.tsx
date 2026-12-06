@@ -155,7 +155,8 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
 
   const trialCounts = trialData?.counts ?? [];
   const activeBarMode = TRIAL_BAR_MODES.find((m) => m.mode === trialBarMode)!;
-  const maxTrialCount = Math.max(1, ...trialCounts.map(activeBarMode.value));
+  const barValues = trialCounts.map(activeBarMode.value);
+  const maxTrialCount = (barValues.length ? Math.max(...barValues) : 0) || 1;
   const dayWidthPct = Math.max((DAY_MS / (domainEnd.getTime() - domainStart.getTime())) * 100 * 0.7, 0.3);
 
   const entriesByLane = useMemo(() => {
