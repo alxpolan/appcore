@@ -120,7 +120,7 @@ export default function AnalyticsFinancial({ addToast }: Props) {
   );
   const { data: ltv, refetch: refetchLtv } = useApi<LtvData>(`/analytics/ltv?bundleId=${bundleId}${params}`);
   const { data: payingUsersByCountry } = useApi<{ countries: PayingUsersByCountry[] }>(
-    `/analytics/paying-users-by-country?bundleId=${bundleId}`,
+    `/analytics/paying-users-by-country?bundleId=${bundleId}${params}`,
   );
   const {
     data: purchases,

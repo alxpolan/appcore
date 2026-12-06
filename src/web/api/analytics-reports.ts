@@ -121,9 +121,16 @@ analyticsRouter.get("/summary", ...requireBundleAccess("query"), async (req, res
 analyticsRouter.get("/paying-users-by-country", ...requireBundleAccess("query"), async (req, res) => {
   try {
     const bundleId = req.bundleApp!.bundleId;
+    const anchor = await getAnchorDate(bundleId);
+    const since = resolveSince(req.query, anchor);
+    const until = resolveUntil(req.query);
+    const dateFilter: Record<string, Date> = {};
+
+    if (since) dateFilter.gte = since;
+    if (until) dateFilter.lte = until;
 
     const rcRows = await prisma.revenueCatTransaction.findMany({
-      where: { bundleId },
+      where: { bundleId, ...(Object.keys(dateFilter).length ? { occurredAt: dateFilter } : {}) },
       select: { country: true, customerId: true, eventType: true, periodType: true, proceedsUsd: true },
     });
 
