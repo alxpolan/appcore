@@ -207,8 +207,19 @@ analyticsRouter.get("/purchases", ...requireBundleAccess("query"), async (req, r
     });
 
     const oldestAscDate = rows.length ? rows[rows.length - 1].reportDate : rcGapStart;
+    const familySharedCustomers = await prisma.revenueCatCustomer.findMany({
+      where: { bundleId, isFamilyShared: true },
+      select: { customerId: true },
+    });
+
+    const familySharedIds = familySharedCustomers.map((c) => c.customerId);
+
     const rcRows = await prisma.revenueCatTransaction.findMany({
-      where: { bundleId, occurredAt: { gte: oldestAscDate } },
+      where: {
+        bundleId,
+        occurredAt: { gte: oldestAscDate },
+        ...(familySharedIds.length ? { customerId: { notIn: familySharedIds } } : {}),
+      },
       orderBy: { occurredAt: "desc" },
       take: Math.max(limit * 4, 2000),
       select: rcSelect,
