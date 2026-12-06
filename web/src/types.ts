@@ -502,6 +502,11 @@ export interface PaywallTimingAnalysis {
 
 export type OptimizationLogLane = "PRICE" | "ADS" | "POSTHOG" | "DESIGN";
 
+export interface OptimizationLogTrialCount {
+  date: string;
+  count: number;
+}
+
 export interface OptimizationLogEntry {
   id: string;
   bundleId: string;

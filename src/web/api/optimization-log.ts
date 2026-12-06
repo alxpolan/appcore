@@ -26,6 +26,43 @@ postHogRouter.get("/optimization-log", bundleAccess("query", "bundleId"), async 
   res.json({ entries });
 });
 
+postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundleId"), async (req, res) => {
+  const { start, end } = req.query as { start?: string; end?: string };
+
+  const startDate = parseDate(start);
+  const endDate = parseDate(end);
+
+  if (!startDate || !endDate) {
+    res.status(400).json({ error: "start and end must be valid dates" });
+
+    return;
+  }
+
+  const transactions = await prisma.revenueCatTransaction.findMany({
+    where: {
+      bundleId: req.bundleApp!.bundleId,
+      eventType: "INITIAL_PURCHASE",
+      periodType: "TRIAL",
+      occurredAt: { gte: startDate, lte: endDate },
+    },
+    select: { occurredAt: true },
+  });
+
+  const countsByDay = new Map<string, number>();
+
+  for (const tx of transactions) {
+    const day = tx.occurredAt.toISOString().slice(0, 10);
+
+    countsByDay.set(day, (countsByDay.get(day) ?? 0) + 1);
+  }
+
+  const counts = Array.from(countsByDay.entries())
+    .map(([date, count]) => ({ date, count }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  res.json({ counts });
+});
+
 postHogRouter.post("/optimization-log", bundleAccess("body", "bundleId"), async (req, res) => {
   const { lane, label, startDate, endDate } = req.body as {
     lane?: string;

@@ -1,11 +1,11 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, Minimize2, Plus, Trash2 } from "lucide-react";
-import { apiDelete, apiPost, apiPut } from "../../hooks/useApi";
+import { apiDelete, apiPost, apiPut, useApi } from "../../hooks/useApi";
 import { useDarkMode } from "../../hooks/useDarkMode";
 import { borderDefault, btnPrimSm, btnSecSm, inputCls, textMuted, textPrimary, textSecondary } from "../../styles";
 import { fmtShortDate } from "../../utils/formatters";
-import type { OptimizationLogEntry, OptimizationLogLane } from "../../types";
+import type { OptimizationLogEntry, OptimizationLogLane, OptimizationLogTrialCount } from "../../types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LABEL_COL_WIDTH = 150;
@@ -113,6 +113,17 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
 
   const { start: domainStart, end: domainEnd, ticks } = useMemo(() => buildDomain(entries), [entries]);
   const todayPct = pct(new Date(), domainStart, domainEnd);
+  const domainStartIso = toIsoDate(domainStart);
+  const domainEndIso = toIsoDate(domainEnd);
+
+  const { data: trialData } = useApi<{ counts: OptimizationLogTrialCount[] }>(
+    `/posthog/optimization-log/trial-counts?bundleId=${encodeURIComponent(bundleId)}&start=${domainStartIso}&end=${domainEndIso}`,
+    [bundleId, domainStartIso, domainEndIso],
+  );
+
+  const trialCounts = trialData?.counts ?? [];
+  const maxTrialCount = Math.max(1, ...trialCounts.map((c) => c.count));
+  const dayWidthPct = Math.max((DAY_MS / (domainEnd.getTime() - domainStart.getTime())) * 100 * 0.7, 0.3);
 
   const entriesByLane = useMemo(() => {
     const map = new Map<OptimizationLogLane, OptimizationLogEntry[]>();
@@ -224,6 +235,39 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
     <>
       <div className="px-5 py-4 overflow-x-auto">
         <div className={fullscreen ? "min-w-[900px]" : "min-w-[700px]"}>
+          <div className="flex items-center border-b border-[#f3f4f6] dark:border-[#2a2f3d]">
+            <div
+              className={`shrink-0 text-[12px] font-medium ${textSecondary}`}
+              style={{ width: LABEL_COL_WIDTH }}
+            >
+              Trials
+            </div>
+            <div className="relative flex-1 h-14">
+              <div
+                className="absolute top-0 bottom-0 w-px bg-[#e5e7eb] dark:bg-[#2a2f3d]"
+                style={{ left: `${todayPct}%` }}
+              />
+              {trialCounts.map(({ date, count }) => {
+                const left = pct(new Date(date), domainStart, domainEnd);
+                const heightPct = (count / maxTrialCount) * 100;
+
+                return (
+                  <div
+                    key={date}
+                    title={`${fmtShortDate(date)}: ${count} trial${count === 1 ? "" : "s"}`}
+                    className="absolute bottom-1 rounded-t-[2px]"
+                    style={{
+                      left: `${left}%`,
+                      width: `${dayWidthPct}%`,
+                      height: `${Math.max(heightPct, 4)}%`,
+                      backgroundColor: isDark ? "#5c6478" : "#9ca3af",
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
           {LANES.map((laneCfg) => {
             const laneEntries = entriesByLane.get(laneCfg.lane) ?? [];
 
