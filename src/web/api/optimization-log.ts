@@ -1,6 +1,7 @@
 import { OptimizationLogLane } from "@prisma/client";
 import { prisma } from "../../config";
 import { bundleAccess } from "../auth";
+import { latestSubscriptionByUser, trialCancelled } from "../../services/paywall-timing";
 import { postHogRouter } from "./posthog";
 
 const LANES = Object.values(OptimizationLogLane);
@@ -38,26 +39,34 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
     return;
   }
 
-  const transactions = await prisma.revenueCatTransaction.findMany({
-    where: {
-      bundleId: req.bundleApp!.bundleId,
-      eventType: { in: ["INITIAL_PURCHASE", "NON_RENEWING_PURCHASE"] },
-      occurredAt: { gte: startDate, lte: endDate },
-    },
-    select: { occurredAt: true, eventType: true, periodType: true },
-  });
+  const bundleId = req.bundleApp!.bundleId;
 
   interface DayCounts {
     trials: number;
     lifetimes: number;
     subscriptions: number;
+    newUsers: number;
+    nonConvertedTrials: number;
+  }
+
+  function emptyDayCounts(): DayCounts {
+    return { trials: 0, lifetimes: 0, subscriptions: 0, newUsers: 0, nonConvertedTrials: 0 };
   }
 
   const countsByDay = new Map<string, DayCounts>();
 
+  const transactions = await prisma.revenueCatTransaction.findMany({
+    where: {
+      bundleId,
+      eventType: { in: ["INITIAL_PURCHASE", "NON_RENEWING_PURCHASE"] },
+      occurredAt: { gte: startDate, lte: endDate },
+    },
+    select: { occurredAt: true, eventType: true, periodType: true, customerId: true },
+  });
+
   for (const tx of transactions) {
     const day = tx.occurredAt.toISOString().slice(0, 10);
-    const dayCounts = countsByDay.get(day) ?? { trials: 0, lifetimes: 0, subscriptions: 0 };
+    const dayCounts = countsByDay.get(day) ?? emptyDayCounts();
 
     if (tx.eventType === "NON_RENEWING_PURCHASE") {
       dayCounts.lifetimes += 1;
@@ -67,6 +76,65 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
       dayCounts.subscriptions += 1;
     }
 
+    countsByDay.set(day, dayCounts);
+  }
+
+  const newUserRows = await prisma.revenueCatCustomer.findMany({
+    where: { bundleId, isFamilyShared: false, firstSeenAt: { gte: startDate, lte: endDate } },
+    select: { firstSeenAt: true },
+  });
+
+  for (const row of newUserRows) {
+    if (!row.firstSeenAt) continue;
+
+    const day = row.firstSeenAt.toISOString().slice(0, 10);
+    const dayCounts = countsByDay.get(day) ?? emptyDayCounts();
+
+    dayCounts.newUsers += 1;
+    countsByDay.set(day, dayCounts);
+  }
+
+  const trialTxs = transactions.filter((tx) => tx.eventType === "INITIAL_PURCHASE" && tx.periodType === "TRIAL");
+  const trialCustomerIds = [...new Set(trialTxs.map((tx) => tx.customerId))];
+
+  const [conversionTxs, subscriptionRows] = await Promise.all([
+    prisma.revenueCatTransaction.findMany({
+      where: { bundleId, customerId: { in: trialCustomerIds } },
+      select: { customerId: true, isTrialConversion: true, proceedsUsd: true },
+    }),
+    prisma.revenueCatSubscription.findMany({
+      where: { bundleId, customerId: { in: trialCustomerIds } },
+      select: {
+        customerId: true,
+        autoRenewalStatus: true,
+        givesAccess: true,
+        currentPeriodEndsAt: true,
+        endsAt: true,
+        startsAt: true,
+      },
+    }),
+  ]);
+
+  const convertedCustomerIds = new Set(
+    conversionTxs.filter((tx) => tx.isTrialConversion || tx.proceedsUsd > 0).map((tx) => tx.customerId),
+  );
+
+  const subscriptionByCustomer = latestSubscriptionByUser(subscriptionRows);
+
+  for (const trial of trialTxs) {
+    const cancelled = trialCancelled({
+      trialStarted: true,
+      converted: convertedCustomerIds.has(trial.customerId),
+      trialStartAt: trial.occurredAt,
+      subscription: subscriptionByCustomer.get(trial.customerId) ?? null,
+    });
+
+    if (!cancelled) continue;
+
+    const day = trial.occurredAt.toISOString().slice(0, 10);
+    const dayCounts = countsByDay.get(day) ?? emptyDayCounts();
+
+    dayCounts.nonConvertedTrials += 1;
     countsByDay.set(day, dayCounts);
   }
 

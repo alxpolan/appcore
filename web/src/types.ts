@@ -507,6 +507,8 @@ export interface OptimizationLogTrialCount {
   trials: number;
   lifetimes: number;
   subscriptions: number;
+  newUsers: number;
+  nonConvertedTrials: number;
 }
 
 export interface OptimizationLogEntry {

@@ -27,6 +27,32 @@ const LANES: LaneConfig[] = [
   { lane: "DESIGN", label: "Paywall Design", light: "#1baf7a", dark: "#199e70", darkText: false },
 ];
 
+type TrialBarMode = "trials" | "all" | "totalConv" | "adjustedConv";
+
+interface TrialBarModeConfig {
+  mode: TrialBarMode;
+  label: string;
+  title: string;
+  value: (c: OptimizationLogTrialCount) => number;
+}
+
+const TRIAL_BAR_MODES: TrialBarModeConfig[] = [
+  { mode: "trials", label: "Trials", title: "New trial starts", value: (c) => c.trials },
+  {
+    mode: "all",
+    label: "+All",
+    title: "Trials + Lifetimes + Subscriptions",
+    value: (c) => c.trials + c.lifetimes + c.subscriptions,
+  },
+  { mode: "totalConv", label: "Total", title: "Total Conv: all new users (installs) that day", value: (c) => c.newUsers },
+  {
+    mode: "adjustedConv",
+    label: "Adj.",
+    title: "Adjusted Conv: Total Conv minus trials that didn't convert",
+    value: (c) => c.newUsers - c.nonConvertedTrials,
+  },
+];
+
 function toIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
@@ -84,7 +110,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [saving, setSaving] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [showAllPurchases, setShowAllPurchases] = useState(false);
+  const [trialBarMode, setTrialBarMode] = useState<TrialBarMode>("trials");
   const [paneRect, setPaneRect] = useState<{ top: number; left: number; right: number; bottom: number } | null>(null);
   const isDark = useDarkMode();
 
@@ -123,9 +149,8 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   );
 
   const trialCounts = trialData?.counts ?? [];
-  const displayCount = (c: OptimizationLogTrialCount) =>
-    showAllPurchases ? c.trials + c.lifetimes + c.subscriptions : c.trials;
-  const maxTrialCount = Math.max(1, ...trialCounts.map(displayCount));
+  const activeBarMode = TRIAL_BAR_MODES.find((m) => m.mode === trialBarMode)!;
+  const maxTrialCount = Math.max(1, ...trialCounts.map(activeBarMode.value));
   const dayWidthPct = Math.max((DAY_MS / (domainEnd.getTime() - domainStart.getTime())) * 100 * 0.7, 0.3);
 
   const entriesByLane = useMemo(() => {
@@ -239,30 +264,22 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
       <div className="px-5 py-4 overflow-x-auto">
         <div className={fullscreen ? "min-w-[900px]" : "min-w-[700px]"}>
           <div className="flex items-center border-b border-[#f3f4f6] dark:border-[#2a2f3d]">
-            <div className="shrink-0 flex items-center gap-1" style={{ width: LABEL_COL_WIDTH }}>
-              <button
-                type="button"
-                onClick={() => setShowAllPurchases(false)}
-                className={`px-1.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
-                  !showAllPurchases
-                    ? `bg-[#f3f4f6] dark:bg-[#252b38] ${textPrimary}`
-                    : `${textMuted} hover:${textPrimary}`
-                }`}
-              >
-                Trials
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAllPurchases(true)}
-                title="Trials + Lifetimes + Subscriptions"
-                className={`px-1.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
-                  showAllPurchases
-                    ? `bg-[#f3f4f6] dark:bg-[#252b38] ${textPrimary}`
-                    : `${textMuted} hover:${textPrimary}`
-                }`}
-              >
-                +All
-              </button>
+            <div className="shrink-0 grid grid-cols-2 gap-1" style={{ width: LABEL_COL_WIDTH }}>
+              {TRIAL_BAR_MODES.map((m) => (
+                <button
+                  key={m.mode}
+                  type="button"
+                  onClick={() => setTrialBarMode(m.mode)}
+                  title={m.title}
+                  className={`px-1.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
+                    trialBarMode === m.mode
+                      ? `bg-[#f3f4f6] dark:bg-[#252b38] ${textPrimary}`
+                      : `${textMuted} hover:${textPrimary}`
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
             </div>
             <div className="relative flex-1 h-14">
               <div
@@ -271,15 +288,15 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
               />
               {trialCounts.map((c) => {
                 const left = pct(new Date(c.date), domainStart, domainEnd);
-                const count = displayCount(c);
+                const count = activeBarMode.value(c);
                 const heightPct = (count / maxTrialCount) * 100;
 
-                if (count === 0) return null;
+                if (count <= 0) return null;
 
                 return (
                   <div
                     key={c.date}
-                    title={`${fmtShortDate(c.date)}: ${c.trials} trial(s), ${c.lifetimes} lifetime(s), ${c.subscriptions} subscription(s)`}
+                    title={`${fmtShortDate(c.date)}: ${count} — ${c.trials} trial(s), ${c.lifetimes} lifetime(s), ${c.subscriptions} subscription(s), ${c.newUsers} new user(s), ${c.nonConvertedTrials} non-converted`}
                     className="absolute bottom-1 rounded-t-[2px]"
                     style={{
                       left: `${left}%`,
