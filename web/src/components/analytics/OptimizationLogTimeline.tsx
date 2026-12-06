@@ -44,12 +44,17 @@ const TRIAL_BAR_MODES: TrialBarModeConfig[] = [
     title: "Trials + Lifetimes + Subscriptions",
     value: (c) => c.trials + c.lifetimes + c.subscriptions,
   },
-  { mode: "totalConv", label: "Total", title: "Total Conv: all new users (installs) that day", value: (c) => c.newUsers },
+  {
+    mode: "totalConv",
+    label: "Total",
+    title: "Total Conv: trial starts + direct subscriptions as a share of that day's new users",
+    value: (c) => (c.newUsers > 0 ? c.totalConv / c.newUsers : 0),
+  },
   {
     mode: "adjustedConv",
     label: "Adj.",
-    title: "Adjusted Conv: Total Conv minus trials that didn't convert",
-    value: (c) => c.newUsers - c.nonConvertedTrials,
+    title: "Adjusted Conv: Total Conv minus trials from that day's new users that didn't convert",
+    value: (c) => (c.newUsers > 0 ? c.adjustedConv / c.newUsers : 0),
   },
 ];
 
@@ -293,10 +298,13 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
 
                 if (count <= 0) return null;
 
+                const isRate = trialBarMode === "totalConv" || trialBarMode === "adjustedConv";
+                const countLabel = isRate ? `${(count * 100).toFixed(0)}%` : `${count}`;
+
                 return (
                   <div
                     key={c.date}
-                    title={`${fmtShortDate(c.date)}: ${count} — ${c.trials} trial(s), ${c.lifetimes} lifetime(s), ${c.subscriptions} subscription(s), ${c.newUsers} new user(s), ${c.nonConvertedTrials} non-converted`}
+                    title={`${fmtShortDate(c.date)}: ${countLabel} — ${c.trials} trial(s), ${c.lifetimes} lifetime(s), ${c.subscriptions} subscription(s), ${c.newUsers} new user(s), ${c.totalConv} total conv, ${c.adjustedConv} adjusted conv`}
                     className="absolute bottom-1 rounded-t-[2px]"
                     style={{
                       left: `${left}%`,

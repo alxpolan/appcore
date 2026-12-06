@@ -46,11 +46,12 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
     lifetimes: number;
     subscriptions: number;
     newUsers: number;
-    nonConvertedTrials: number;
+    totalConv: number;
+    adjustedConv: number;
   }
 
   function emptyDayCounts(): DayCounts {
-    return { trials: 0, lifetimes: 0, subscriptions: 0, newUsers: 0, nonConvertedTrials: 0 };
+    return { trials: 0, lifetimes: 0, subscriptions: 0, newUsers: 0, totalConv: 0, adjustedConv: 0 };
   }
 
   const countsByDay = new Map<string, DayCounts>();
@@ -61,7 +62,7 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
       eventType: { in: ["INITIAL_PURCHASE", "NON_RENEWING_PURCHASE"] },
       occurredAt: { gte: startDate, lte: endDate },
     },
-    select: { occurredAt: true, eventType: true, periodType: true, customerId: true },
+    select: { occurredAt: true, eventType: true, periodType: true },
   });
 
   for (const tx of transactions) {
@@ -81,8 +82,10 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
 
   const newUserRows = await prisma.revenueCatCustomer.findMany({
     where: { bundleId, isFamilyShared: false, firstSeenAt: { gte: startDate, lte: endDate } },
-    select: { firstSeenAt: true },
+    select: { customerId: true, firstSeenAt: true },
   });
+
+  const cohortDayByCustomer = new Map<string, string>();
 
   for (const row of newUserRows) {
     if (!row.firstSeenAt) continue;
@@ -92,18 +95,26 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
 
     dayCounts.newUsers += 1;
     countsByDay.set(day, dayCounts);
+    cohortDayByCustomer.set(row.customerId, day);
   }
 
-  const trialTxs = transactions.filter((tx) => tx.eventType === "INITIAL_PURCHASE" && tx.periodType === "TRIAL");
-  const trialCustomerIds = [...new Set(trialTxs.map((tx) => tx.customerId))];
+  const cohortCustomerIds = [...cohortDayByCustomer.keys()];
 
-  const [conversionTxs, subscriptionRows] = await Promise.all([
+  interface CohortTransaction {
+    eventType: string;
+    periodType: string;
+    isTrialConversion: boolean;
+    proceedsUsd: number;
+    occurredAt: Date;
+  }
+
+  const [cohortTxs, subscriptionRows] = await Promise.all([
     prisma.revenueCatTransaction.findMany({
-      where: { bundleId, customerId: { in: trialCustomerIds } },
-      select: { customerId: true, isTrialConversion: true, proceedsUsd: true },
+      where: { bundleId, customerId: { in: cohortCustomerIds } },
+      select: { customerId: true, eventType: true, periodType: true, isTrialConversion: true, proceedsUsd: true, occurredAt: true },
     }),
     prisma.revenueCatSubscription.findMany({
-      where: { bundleId, customerId: { in: trialCustomerIds } },
+      where: { bundleId, customerId: { in: cohortCustomerIds } },
       select: {
         customerId: true,
         autoRenewalStatus: true,
@@ -115,27 +126,40 @@ postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundl
     }),
   ]);
 
-  const convertedCustomerIds = new Set(
-    conversionTxs.filter((tx) => tx.isTrialConversion || tx.proceedsUsd > 0).map((tx) => tx.customerId),
-  );
+  const txsByCustomer = new Map<string, CohortTransaction[]>();
+
+  for (const tx of cohortTxs) {
+    const list = txsByCustomer.get(tx.customerId) ?? [];
+
+    list.push(tx);
+    txsByCustomer.set(tx.customerId, list);
+  }
 
   const subscriptionByCustomer = latestSubscriptionByUser(subscriptionRows);
 
-  for (const trial of trialTxs) {
-    const cancelled = trialCancelled({
-      trialStarted: true,
-      converted: convertedCustomerIds.has(trial.customerId),
-      trialStartAt: trial.occurredAt,
-      subscription: subscriptionByCustomer.get(trial.customerId) ?? null,
-    });
+  for (const customerId of cohortCustomerIds) {
+    const txs = txsByCustomer.get(customerId) ?? [];
+    const trialTx = txs.find((tx) => tx.eventType === "INITIAL_PURCHASE" && tx.periodType === "TRIAL");
+    const trialStarted = trialTx !== undefined;
+    const converted = txs.some((tx) => tx.isTrialConversion || tx.proceedsUsd > 0);
+    const directSubConverted = converted && !trialStarted;
 
-    if (!cancelled) continue;
+    if (!trialStarted && !directSubConverted) continue;
 
-    const day = trial.occurredAt.toISOString().slice(0, 10);
-    const dayCounts = countsByDay.get(day) ?? emptyDayCounts();
+    const cancelled = trialStarted
+      ? trialCancelled({
+          trialStarted: true,
+          converted,
+          trialStartAt: trialTx!.occurredAt,
+          subscription: subscriptionByCustomer.get(customerId) ?? null,
+        })
+      : false;
 
-    dayCounts.nonConvertedTrials += 1;
-    countsByDay.set(day, dayCounts);
+    const day = cohortDayByCustomer.get(customerId)!;
+    const dayCounts = countsByDay.get(day)!;
+
+    dayCounts.totalConv += 1;
+    if (!cancelled) dayCounts.adjustedConv += 1;
   }
 
   const counts = Array.from(countsByDay.entries())

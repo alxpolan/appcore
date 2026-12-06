@@ -508,7 +508,8 @@ export interface OptimizationLogTrialCount {
   lifetimes: number;
   subscriptions: number;
   newUsers: number;
-  nonConvertedTrials: number;
+  totalConv: number;
+  adjustedConv: number;
 }
 
 export interface OptimizationLogEntry {
