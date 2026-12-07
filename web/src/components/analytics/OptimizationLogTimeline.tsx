@@ -460,7 +460,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
         >
           <div className="flex items-center border-b border-[#f3f4f6] dark:border-[#2a2f3d]">
             <div
-              className={`shrink-0 grid grid-cols-2 gap-1 ${zoomActive ? "sticky left-0 z-10 bg-white dark:bg-[#0f1117]" : ""}`}
+              className={`shrink-0 self-stretch grid grid-cols-2 gap-1 ${zoomActive ? "sticky left-0 z-10 bg-white dark:bg-[#0f1117]" : ""}`}
               style={{ width: LABEL_COL_WIDTH }}
             >
               {TRIAL_BAR_MODES.map((m) => (
@@ -516,7 +516,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
             return (
               <div key={laneCfg.lane} className="flex items-center border-b border-[#f3f4f6] dark:border-[#2a2f3d] last:border-b-0">
                 <div
-                  className={`shrink-0 flex items-center justify-between gap-1 pr-3 text-[12px] font-medium ${textSecondary} ${
+                  className={`shrink-0 self-stretch flex items-center justify-between gap-1 pr-3 text-[12px] font-medium ${textSecondary} ${
                     zoomActive ? "sticky left-0 z-10 bg-white dark:bg-[#0f1117]" : ""
                   }`}
                   style={{ width: LABEL_COL_WIDTH }}
@@ -586,7 +586,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
 
           <div className="flex items-center pt-2">
             <div
-              className={`shrink-0 ${zoomActive ? "sticky left-0 z-10 bg-white dark:bg-[#0f1117]" : ""}`}
+              className={`shrink-0 self-stretch ${zoomActive ? "sticky left-0 z-10 bg-white dark:bg-[#0f1117]" : ""}`}
               style={{ width: LABEL_COL_WIDTH }}
             />
             <div className="relative flex-1 h-5">
