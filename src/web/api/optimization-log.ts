@@ -1,13 +1,15 @@
-import { OptimizationLogLane } from "@prisma/client";
 import { prisma } from "../../config";
 import { bundleAccess } from "../auth";
 import { computeOptimizationLogTrialCounts } from "../../services/optimization-log-trial-counts";
+import { createOptimizationLogLane, getOrSeedOptimizationLogLanes } from "../../services/optimization-log-lanes";
 import { postHogRouter } from "./posthog";
 
-const LANES = Object.values(OptimizationLogLane);
+async function parseLane(bundleId: string, value: unknown): Promise<string | null> {
+  if (typeof value !== "string" || !value) return null;
 
-function parseLane(value: unknown): OptimizationLogLane | null {
-  return typeof value === "string" && (LANES as string[]).includes(value) ? (value as OptimizationLogLane) : null;
+  const lanes = await getOrSeedOptimizationLogLanes(bundleId);
+
+  return lanes.some((l) => l.key === value) ? value : null;
 }
 
 function parseDate(value: unknown): Date | null {
@@ -34,6 +36,27 @@ postHogRouter.get("/optimization-log", bundleAccess("query", "bundleId"), async 
   });
 
   res.json({ entries });
+});
+
+postHogRouter.get("/optimization-log/lanes", bundleAccess("query", "bundleId"), async (req, res) => {
+  const lanes = await getOrSeedOptimizationLogLanes(req.bundleApp!.bundleId);
+
+  res.json({ lanes });
+});
+
+postHogRouter.post("/optimization-log/lanes", bundleAccess("body", "bundleId"), async (req, res) => {
+  const { label } = req.body as { label?: string };
+  const cleanedLabel = typeof label === "string" ? label.trim() : "";
+
+  if (!cleanedLabel) {
+    res.status(400).json({ error: "label is required" });
+
+    return;
+  }
+
+  const lane = await createOptimizationLogLane(req.bundleApp!.bundleId, cleanedLabel);
+
+  res.json({ lane });
 });
 
 postHogRouter.get("/optimization-log/trial-counts", bundleAccess("query", "bundleId"), async (req, res) => {
@@ -66,7 +89,8 @@ postHogRouter.post("/optimization-log", bundleAccess("body", "bundleId"), async 
     endDate?: string | null;
   };
 
-  const cleanedLane = parseLane(lane);
+  const bundleId = req.bundleApp!.bundleId;
+  const cleanedLane = await parseLane(bundleId, lane);
   const cleanedLabel = typeof label === "string" ? label.trim() : "";
   const cleanedNotes = typeof notes === "string" && notes.trim() ? notes.trim() : null;
   const cleanedCountries = countries !== undefined ? parseCountries(countries) : [];
@@ -74,7 +98,9 @@ postHogRouter.post("/optimization-log", bundleAccess("body", "bundleId"), async 
   const cleanedEndDate = endDate ? parseDate(endDate) : null;
 
   if (!cleanedLane) {
-    res.status(400).json({ error: `lane must be one of: ${LANES.join(", ")}` });
+    const lanes = await getOrSeedOptimizationLogLanes(bundleId);
+
+    res.status(400).json({ error: `lane must be one of: ${lanes.map((l) => l.key).join(", ")}` });
 
     return;
   }
@@ -111,7 +137,7 @@ postHogRouter.post("/optimization-log", bundleAccess("body", "bundleId"), async 
 
   const entry = await prisma.optimizationLogEntry.create({
     data: {
-      bundleId: req.bundleApp!.bundleId,
+      bundleId,
       lane: cleanedLane,
       label: cleanedLabel,
       notes: cleanedNotes,
@@ -144,7 +170,7 @@ postHogRouter.put("/optimization-log/:id", bundleAccess("body", "bundleId"), asy
   }
 
   const data: {
-    lane?: OptimizationLogLane;
+    lane?: string;
     label?: string;
     notes?: string | null;
     countries?: string[];
@@ -153,10 +179,12 @@ postHogRouter.put("/optimization-log/:id", bundleAccess("body", "bundleId"), asy
   } = {};
 
   if (lane !== undefined) {
-    const cleanedLane = parseLane(lane);
+    const cleanedLane = await parseLane(req.bundleApp!.bundleId, lane);
 
     if (!cleanedLane) {
-      res.status(400).json({ error: `lane must be one of: ${LANES.join(", ")}` });
+      const lanes = await getOrSeedOptimizationLogLanes(req.bundleApp!.bundleId);
+
+      res.status(400).json({ error: `lane must be one of: ${lanes.map((l) => l.key).join(", ")}` });
 
       return;
     }

@@ -6,7 +6,7 @@ import { useClickOutside } from "../../hooks/useClickOutside";
 import { useDarkMode } from "../../hooks/useDarkMode";
 import { borderDefault, btnPrimSm, btnSecSm, inputCls, textMuted, textPrimary, textSecondary } from "../../styles";
 import { countryName, fmtShortDate } from "../../utils/formatters";
-import type { OptimizationLogEntry, OptimizationLogLane, OptimizationLogTrialCount } from "../../types";
+import type { OptimizationLogEntry, OptimizationLogLane, OptimizationLogLaneConfig, OptimizationLogTrialCount } from "../../types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LABEL_COL_WIDTH = 150;
@@ -16,21 +16,6 @@ const MIN_PX_PER_DAY = 3;
 const MAX_PX_PER_DAY = 200;
 const ZOOM_SENSITIVITY = 0.0015;
 const MAX_WHEEL_DELTA = 240;
-
-interface LaneConfig {
-  lane: OptimizationLogLane;
-  label: string;
-  light: string;
-  dark: string;
-  darkText: boolean;
-}
-
-const LANES: LaneConfig[] = [
-  { lane: "PRICE", label: "Preis", light: "#eb6834", dark: "#d95926", darkText: false },
-  { lane: "ADS", label: "Ads", light: "#2a78d6", dark: "#3987e5", darkText: false },
-  { lane: "POSTHOG", label: "PostHog / Paywall", light: "#eda100", dark: "#c98500", darkText: true },
-  { lane: "DESIGN", label: "Paywall Design", light: "#1baf7a", dark: "#199e70", darkText: false },
-];
 
 type TrialBarMode = "trials" | "all" | "totalConv" | "adjustedConv";
 
@@ -131,9 +116,19 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   const [countryFilterOpen, setCountryFilterOpen] = useState(false);
   const [paneRect, setPaneRect] = useState<{ top: number; left: number; right: number; bottom: number } | null>(null);
   const [pixelsPerDay, setPixelsPerDay] = useState<number | null>(null);
+  const [addingLane, setAddingLane] = useState(false);
+  const [newLaneLabel, setNewLaneLabel] = useState("");
+  const [savingLane, setSavingLane] = useState(false);
   const isDark = useDarkMode();
   const countryFilterRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const { data: lanesData, refetch: refetchLanes } = useApi<{ lanes: OptimizationLogLaneConfig[] }>(
+    `/posthog/optimization-log/lanes?bundleId=${encodeURIComponent(bundleId)}`,
+    [bundleId],
+  );
+
+  const lanes = lanesData?.lanes ?? [];
 
   useClickOutside(
     countryFilterRef,
@@ -279,17 +274,34 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   const entriesByLane = useMemo(() => {
     const map = new Map<OptimizationLogLane, OptimizationLogEntry[]>();
 
-    for (const laneCfg of LANES) {
+    for (const laneCfg of lanes) {
       map.set(
-        laneCfg.lane,
+        laneCfg.key,
         visibleEntries
-          .filter((e) => e.lane === laneCfg.lane)
+          .filter((e) => e.lane === laneCfg.key)
           .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()),
       );
     }
 
     return map;
-  }, [visibleEntries]);
+  }, [visibleEntries, lanes]);
+
+  const saveNewLane = async () => {
+    if (!newLaneLabel.trim()) return;
+
+    setSavingLane(true);
+
+    try {
+      await apiPost("/posthog/optimization-log/lanes", { bundleId, label: newLaneLabel.trim() });
+      refetchLanes();
+      setNewLaneLabel("");
+      setAddingLane(false);
+    } catch (err: any) {
+      addToast(err.message ?? "Failed to add lane", "error");
+    } finally {
+      setSavingLane(false);
+    }
+  };
 
   const openAdd = (lane: OptimizationLogLane) => {
     setEditor({ id: null, lane, label: "", notes: "", countries: "", startDate: toIsoDate(new Date()), endDate: "" });
@@ -510,11 +522,11 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
             </div>
           </div>
 
-          {LANES.map((laneCfg) => {
-            const laneEntries = entriesByLane.get(laneCfg.lane) ?? [];
+          {lanes.map((laneCfg) => {
+            const laneEntries = entriesByLane.get(laneCfg.key) ?? [];
 
             return (
-              <div key={laneCfg.lane} className="flex items-center border-b border-[#f3f4f6] dark:border-[#2a2f3d] last:border-b-0">
+              <div key={laneCfg.key} className="flex items-center border-b border-[#f3f4f6] dark:border-[#2a2f3d] last:border-b-0">
                 <div
                   className={`shrink-0 self-stretch flex items-center justify-between gap-1 pr-3 text-[12px] font-medium ${textSecondary} ${
                     zoomActive ? "sticky left-0 z-10 bg-white dark:bg-[#0f1117]" : ""
@@ -524,7 +536,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
                   <span>{laneCfg.label}</span>
                   <button
                     type="button"
-                    onClick={() => openAdd(laneCfg.lane)}
+                    onClick={() => openAdd(laneCfg.key)}
                     className={`${textMuted} hover:${textPrimary} shrink-0`}
                     title={`Add ${laneCfg.label} entry`}
                   >
@@ -542,7 +554,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
                       new Date(entry.endDate ?? new Date()),
                       18,
                     );
-                    const base = isDark ? laneCfg.dark : laneCfg.light;
+                    const base = isDark ? laneCfg.darkColor : laneCfg.color;
                     const color = index % 2 === 1 ? `${base}99` : base;
 
                     const countryLabel = entry.countries.length > 0 ? entry.countries.join(", ") : "alle Länder";
@@ -584,6 +596,50 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
             );
           })}
 
+          <div className="flex items-center border-b border-[#f3f4f6] dark:border-[#2a2f3d] last:border-b-0">
+            <div
+              className={`shrink-0 self-stretch flex items-center gap-1 pr-3 text-[12px] font-medium ${textMuted} ${
+                zoomActive ? "sticky left-0 z-10 bg-white dark:bg-[#0f1117]" : ""
+              }`}
+              style={{ width: LABEL_COL_WIDTH }}
+            >
+              {addingLane ? (
+                <input
+                  type="text"
+                  autoFocus
+                  value={newLaneLabel}
+                  onChange={(e) => setNewLaneLabel(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") saveNewLane();
+                    if (e.key === "Escape") {
+                      setAddingLane(false);
+                      setNewLaneLabel("");
+                    }
+                  }}
+                  onBlur={() => {
+                    if (savingLane) return;
+
+                    if (newLaneLabel.trim()) saveNewLane();
+                    else setAddingLane(false);
+                  }}
+                  placeholder="Neuer Bereich"
+                  disabled={savingLane}
+                  className={`${inputCls} h-7 !py-0.5 text-[12px] w-full`}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setAddingLane(true)}
+                  className={`flex items-center gap-1 hover:${textPrimary}`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Bereich
+                </button>
+              )}
+            </div>
+            <div className="relative flex-1 h-8" />
+          </div>
+
           <div className="flex items-center pt-2">
             <div
               className={`shrink-0 self-stretch ${zoomActive ? "sticky left-0 z-10 bg-white dark:bg-[#0f1117]" : ""}`}
@@ -609,7 +665,7 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
           className={`mx-5 mb-4 p-3 rounded-xl border ${borderDefault} bg-[#fafbfc] dark:bg-[#20242e] flex flex-wrap items-center gap-2`}
         >
           <span className={`text-[12px] font-semibold ${textSecondary}`}>
-            {LANES.find((l) => l.lane === editor.lane)?.label}
+            {lanes.find((l) => l.key === editor.lane)?.label}
           </span>
           <input
             type="text"

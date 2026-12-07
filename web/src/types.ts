@@ -507,7 +507,20 @@ export interface PaywallTimingAnalysis {
   updatedAt: string;
 }
 
-export type OptimizationLogLane = "PRICE" | "ADS" | "POSTHOG" | "DESIGN";
+export type OptimizationLogLane = string;
+
+export interface OptimizationLogLaneConfig {
+  id: string;
+  bundleId: string;
+  key: string;
+  label: string;
+  color: string;
+  darkColor: string;
+  darkText: boolean;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface OptimizationLogTrialCount {
   date: string;

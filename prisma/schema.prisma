@@ -732,26 +732,35 @@ model PaywallTimingAnalysis {
   @@index([bundleId, sortOrder])
 }
 
-enum OptimizationLogLane {
-  PRICE
-  ADS
-  POSTHOG
-  DESIGN
-}
-
 model OptimizationLogEntry {
-  id        String               @id @default(cuid())
+  id        String    @id @default(cuid())
   bundleId  String
-  lane      OptimizationLogLane
+  lane      String
   label     String
   notes     String?
-  countries String[]             @default([])
+  countries String[]  @default([])
   startDate DateTime
   endDate   DateTime?
-  createdAt DateTime             @default(now())
-  updatedAt DateTime             @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   @@index([bundleId, lane, startDate])
+}
+
+model OptimizationLogLaneConfig {
+  id        String   @id @default(cuid())
+  bundleId  String
+  key       String
+  label     String
+  color     String
+  darkColor String
+  darkText  Boolean  @default(false)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([bundleId, key])
+  @@index([bundleId, order])
 }
 
 // A subscriber who turned off auto-renew during their free trial. Apple still
