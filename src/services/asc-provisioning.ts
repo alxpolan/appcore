@@ -327,6 +327,12 @@ export async function ensureAppStoreProfiles(appId: string): Promise<EnsuredProf
       profileContent = full.attributes.profileContent;
       reused = true;
     } else {
+      const stale = existing.filter((profile) => profile.attributes?.profileType === "IOS_APP_STORE");
+
+      for (const profile of stale) {
+        await asc.deleteProfile(profile.id);
+      }
+
       const created = await asc.createAppStoreProfile(`${target} App Store`, bundle.id, [certificate.id]);
 
       if (!created.attributes?.profileContent || !created.attributes?.expirationDate) {
