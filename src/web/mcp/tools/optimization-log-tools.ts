@@ -211,8 +211,13 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
           .optional()
           .describe("Longer free-text detail, only shown when the entry is clicked open (not on the timeline bar)."),
         countries: countriesSchema.optional(),
-        startDate: z.string().describe("Start date, e.g. '2026-11-19'."),
-        endDate: z.string().optional().describe("End date, e.g. '2026-11-30'. Omit if still ongoing."),
+        startDate: z
+          .string()
+          .describe("Start date, e.g. '2026-11-19', or a precise instant e.g. '2026-11-19T14:30:00Z' if the exact time matters."),
+        endDate: z
+          .string()
+          .optional()
+          .describe("End date, e.g. '2026-11-30' (or a precise instant). Omit if still ongoing."),
       },
     },
     async ({
@@ -301,8 +306,15 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
           .optional()
           .describe("New notes text, only shown when the entry is clicked open. Pass null to clear it."),
         countries: countriesSchema.optional(),
-        startDate: z.string().optional().describe("New start date, e.g. '2026-11-19'."),
-        endDate: z.string().nullable().optional().describe("New end date, or null to mark it as still ongoing."),
+        startDate: z
+          .string()
+          .optional()
+          .describe("New start date, e.g. '2026-11-19', or a precise instant e.g. '2026-11-19T14:30:00Z'."),
+        endDate: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("New end date (or a precise instant), or null to mark it as still ongoing."),
       },
     },
     async ({

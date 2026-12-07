@@ -93,11 +93,29 @@ interface EditorState {
   notes: string;
   countries: string;
   startDate: string;
+  startTime: string;
   endDate: string;
+  endTime: string;
 }
 
 function parseCountriesInput(value: string): string[] {
   return [...new Set(value.split(",").map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)))];
+}
+
+function combineDateTime(dateStr: string, timeStr: string): string {
+  return `${dateStr}T${timeStr}:00.000Z`;
+}
+
+function splitTime(iso: string): string {
+  const time = iso.slice(11, 16);
+
+  return time === "00:00" ? "" : time;
+}
+
+function fmtEntryDate(iso: string): string {
+  const time = splitTime(iso);
+
+  return time ? `${fmtShortDate(iso)} ${time}` : fmtShortDate(iso);
 }
 
 interface Props {
@@ -304,7 +322,17 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
   };
 
   const openAdd = (lane: OptimizationLogLane) => {
-    setEditor({ id: null, lane, label: "", notes: "", countries: "", startDate: toIsoDate(new Date()), endDate: "" });
+    setEditor({
+      id: null,
+      lane,
+      label: "",
+      notes: "",
+      countries: "",
+      startDate: toIsoDate(new Date()),
+      startTime: "",
+      endDate: "",
+      endTime: "",
+    });
   };
 
   const openEdit = (entry: OptimizationLogEntry) => {
@@ -315,7 +343,9 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
       notes: entry.notes ?? "",
       countries: entry.countries.join(", "),
       startDate: entry.startDate.slice(0, 10),
+      startTime: splitTime(entry.startDate),
       endDate: entry.endDate ? entry.endDate.slice(0, 10) : "",
+      endTime: entry.endDate ? splitTime(entry.endDate) : "",
     });
   };
 
@@ -343,8 +373,12 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
         label: editor.label.trim(),
         notes: editor.notes.trim() || null,
         countries: parseCountriesInput(editor.countries),
-        startDate: editor.startDate,
-        endDate: editor.endDate || null,
+        startDate: editor.startTime ? combineDateTime(editor.startDate, editor.startTime) : editor.startDate,
+        endDate: editor.endDate
+          ? editor.endTime
+            ? combineDateTime(editor.endDate, editor.endTime)
+            : editor.endDate
+          : null,
       };
 
       if (editor.id) {
@@ -564,8 +598,8 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
                         key={entry.id}
                         type="button"
                         onClick={() => openEdit(entry)}
-                        title={`${entry.label} (${countryLabel})\n${fmtShortDate(entry.startDate)} – ${
-                          entry.endDate ? fmtShortDate(entry.endDate) : "laufend"
+                        title={`${entry.label} (${countryLabel})\n${fmtEntryDate(entry.startDate)} – ${
+                          entry.endDate ? fmtEntryDate(entry.endDate) : "laufend"
                         }`}
                         className={`absolute top-1/2 -translate-y-1/2 h-7 rounded-full px-2.5 text-[11px] font-medium overflow-hidden hover:brightness-95 transition-[filter] flex items-center gap-1 ${
                           laneCfg.darkText ? "text-[#1a1310]" : "text-white"
@@ -695,6 +729,13 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
             onChange={(e) => setEditor({ ...editor, startDate: e.target.value })}
             className={`${inputCls} h-8 !py-1 text-[12px] w-auto`}
           />
+          <input
+            type="time"
+            value={editor.startTime}
+            onChange={(e) => setEditor({ ...editor, startTime: e.target.value })}
+            title="Uhrzeit (optional)"
+            className={`${inputCls} h-8 !py-1 text-[12px] w-auto`}
+          />
           <span className={`text-[12px] ${textMuted}`}>–</span>
           <input
             type="date"
@@ -702,6 +743,14 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
             onChange={(e) => setEditor({ ...editor, endDate: e.target.value })}
             placeholder="laufend"
             className={`${inputCls} h-8 !py-1 text-[12px] w-auto`}
+          />
+          <input
+            type="time"
+            value={editor.endTime}
+            onChange={(e) => setEditor({ ...editor, endTime: e.target.value })}
+            title="Uhrzeit (optional)"
+            disabled={!editor.endDate}
+            className={`${inputCls} h-8 !py-1 text-[12px] w-auto disabled:opacity-40`}
           />
           <button onClick={saveEditor} disabled={saving} className={btnPrimSm}>
             {editor.id ? "Save" : "Add"}
