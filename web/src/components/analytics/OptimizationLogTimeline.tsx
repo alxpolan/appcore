@@ -14,7 +14,8 @@ const DOMAIN_PADDING_DAYS = 3;
 const DEFAULT_DOMAIN_DAYS = 60;
 const MIN_PX_PER_DAY = 3;
 const MAX_PX_PER_DAY = 200;
-const ZOOM_STEP = 1.15;
+const ZOOM_SENSITIVITY = 0.0015;
+const MAX_WHEEL_DELTA = 240;
 
 interface LaneConfig {
   lane: OptimizationLogLane;
@@ -202,7 +203,8 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
       const trackX = cursorViewportX + el.scrollLeft - LABEL_COL_WIDTH;
       const dayAtCursor = trackX / pixelsPerDay;
 
-      const zoomFactor = e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
+      const clampedDeltaY = Math.max(-MAX_WHEEL_DELTA, Math.min(MAX_WHEEL_DELTA, e.deltaY));
+      const zoomFactor = Math.exp(-clampedDeltaY * ZOOM_SENSITIVITY);
       const nextPixelsPerDay = Math.min(MAX_PX_PER_DAY, Math.max(MIN_PX_PER_DAY, pixelsPerDay * zoomFactor));
 
       setPixelsPerDay(nextPixelsPerDay);
