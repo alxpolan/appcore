@@ -1,6 +1,7 @@
 import axios from "./utils/http";
 import { Prisma } from "@prisma/client";
 import { prisma, logger } from "../config";
+import { runConcurrent } from "./utils/concurrency";
 
 const API_BASE = "https://api.revenuecat.com/v2";
 const CUSTOMERS_PAGE_SIZE = 100;
@@ -145,21 +146,6 @@ async function paginate<T>(firstUrl: string, apiKey: string): Promise<T[]> {
   }
 
   return items;
-}
-
-async function runConcurrent<T>(items: T[], concurrency: number, worker: (item: T) => Promise<void>): Promise<void> {
-  const queue = [...items];
-  const workerCount = Math.max(1, Math.min(concurrency, items.length));
-
-  await Promise.all(
-    Array.from({ length: workerCount }, async () => {
-      while (queue.length > 0) {
-        const item = queue.shift();
-        if (item === undefined) return;
-        await worker(item);
-      }
-    }),
-  );
 }
 
 export async function listRevenueCatProjects(apiKey: string): Promise<RevenueCatProjectOption[]> {

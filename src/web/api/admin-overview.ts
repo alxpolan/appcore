@@ -1,6 +1,8 @@
 import { Router, Request, Response, NextFunction } from "express";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../../config";
 import { requireAuth } from "../auth";
+import { PRO_STATUSES } from "../../services/pro-grants";
 
 (BigInt.prototype as any).toJSON = function () {
   return Number(this);
@@ -91,13 +93,13 @@ adminRouter.get("/dashboard", async (_req: Request, res: Response) => {
     prisma.$queryRaw<{ interval: string | null; count: number }[]>`
       SELECT interval, COUNT(*)::int as count
       FROM "Subscription"
-      WHERE status IN ('active', 'on_trial', 'paused')
+      WHERE status IN (${Prisma.join(PRO_STATUSES)})
       GROUP BY interval
     `,
   ]);
 
   const activeSubscriptions = subscriptionStatusCounts
-    .filter((r) => ["active", "on_trial", "paused"].includes(r.status))
+    .filter((r) => (PRO_STATUSES as readonly string[]).includes(r.status))
     .reduce((sum, r) => sum + Number(r.count), 0);
 
   const monthlyActive = Number(subscriptionIntervalCounts.find((r) => r.interval === "monthly")?.count ?? 0);

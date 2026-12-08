@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import http from "./utils/http";
+import { requireNonEmptyTrimmed } from "./utils/asc-offer-validation";
 
 export const RETENTION_MESSAGE_HEADER_MAX_LENGTH = 66;
 export const RETENTION_MESSAGE_BODY_MAX_LENGTH = 144;
@@ -47,16 +48,6 @@ export interface RetentionMessageLocalization {
   locale: string;
   header: string | null;
   body: string | null;
-}
-
-function requireNonEmptyTrimmed(value: string, field: string): string {
-  const trimmed = value?.trim();
-
-  if (!trimmed) {
-    throw new Error(`${field} is required and must not be blank`);
-  }
-
-  return trimmed;
 }
 
 function requireMaxLength<T extends string | null | undefined>(value: T, max: number, field: string): T {

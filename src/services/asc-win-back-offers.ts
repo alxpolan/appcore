@@ -1,23 +1,26 @@
-export const WIN_BACK_OFFER_MODES = ["PAY_AS_YOU_GO", "PAY_UP_FRONT", "FREE_TRIAL"] as const;
+import {
+  isOneOf,
+  requireNonEmptyTrimmed,
+  requirePositiveInteger,
+  SUBSCRIPTION_OFFER_DURATIONS,
+  SUBSCRIPTION_OFFER_MODES,
+  SUBSCRIPTION_OFFER_PLAN_TYPES,
+  type SubscriptionOfferDuration,
+  type SubscriptionOfferMode,
+  type SubscriptionOfferPlanType,
+} from "./utils/asc-offer-validation";
 
-export type WinBackOfferMode = (typeof WIN_BACK_OFFER_MODES)[number];
+export const WIN_BACK_OFFER_MODES = SUBSCRIPTION_OFFER_MODES;
 
-export const WIN_BACK_OFFER_DURATIONS = [
-  "THREE_DAYS",
-  "ONE_WEEK",
-  "TWO_WEEKS",
-  "ONE_MONTH",
-  "TWO_MONTHS",
-  "THREE_MONTHS",
-  "SIX_MONTHS",
-  "ONE_YEAR",
-] as const;
+export type WinBackOfferMode = SubscriptionOfferMode;
 
-export type WinBackOfferDuration = (typeof WIN_BACK_OFFER_DURATIONS)[number];
+export const WIN_BACK_OFFER_DURATIONS = SUBSCRIPTION_OFFER_DURATIONS;
 
-export const WIN_BACK_OFFER_PLAN_TYPES = ["MONTHLY", "UPFRONT"] as const;
+export type WinBackOfferDuration = SubscriptionOfferDuration;
 
-export type WinBackOfferPlanType = (typeof WIN_BACK_OFFER_PLAN_TYPES)[number];
+export const WIN_BACK_OFFER_PLAN_TYPES = SUBSCRIPTION_OFFER_PLAN_TYPES;
+
+export type WinBackOfferPlanType = SubscriptionOfferPlanType;
 
 export const WIN_BACK_OFFER_PRIORITIES = ["HIGH", "NORMAL"] as const;
 
@@ -78,41 +81,23 @@ export interface WinBackOffer {
 }
 
 function isKnownMode(mode: string): mode is WinBackOfferMode {
-  return (WIN_BACK_OFFER_MODES as readonly string[]).includes(mode);
+  return isOneOf(mode, WIN_BACK_OFFER_MODES);
 }
 
 function isKnownDuration(duration: string): duration is WinBackOfferDuration {
-  return (WIN_BACK_OFFER_DURATIONS as readonly string[]).includes(duration);
+  return isOneOf(duration, WIN_BACK_OFFER_DURATIONS);
 }
 
 function isKnownPlanType(planType: string): planType is WinBackOfferPlanType {
-  return (WIN_BACK_OFFER_PLAN_TYPES as readonly string[]).includes(planType);
+  return isOneOf(planType, WIN_BACK_OFFER_PLAN_TYPES);
 }
 
 function isKnownPriority(priority: string): priority is WinBackOfferPriority {
-  return (WIN_BACK_OFFER_PRIORITIES as readonly string[]).includes(priority);
+  return isOneOf(priority, WIN_BACK_OFFER_PRIORITIES);
 }
 
 function isKnownPromotionIntent(intent: string): intent is WinBackOfferPromotionIntent {
-  return (WIN_BACK_OFFER_PROMOTION_INTENTS as readonly string[]).includes(intent);
-}
-
-function requirePositiveInteger(value: number, field: string): number {
-  if (!Number.isInteger(value) || value < 1) {
-    throw new Error(`${field} must be a positive integer, got "${value}"`);
-  }
-
-  return value;
-}
-
-function requireNonEmptyTrimmed(value: string, field: string): string {
-  const trimmed = value?.trim();
-
-  if (!trimmed) {
-    throw new Error(`${field} is required and must not be blank`);
-  }
-
-  return trimmed;
+  return isOneOf(intent, WIN_BACK_OFFER_PROMOTION_INTENTS);
 }
 
 function requireDateOnly(value: string, field: string): string {

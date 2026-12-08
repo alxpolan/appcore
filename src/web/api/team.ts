@@ -1,6 +1,6 @@
 import { Router, Request, Response } from "express";
 import { prisma } from "../../config";
-import { requireAuth, requireTeamAdmin, loadTeamRole, requireWriteRole, demoGuard, TeamRoleName } from "../auth";
+import { requireAuth, requireTeamAdmin, isTeamAdminRole, loadTeamRole, requireWriteRole, demoGuard, TeamRoleName } from "../auth";
 import { teamInvite } from "../../services/notifications/templates.js";
 import crypto from "crypto";
 
@@ -66,7 +66,7 @@ async function getMyMembership(userId: string, teamId: string | null) {
 }
 
 function canManageTeam(role: string | undefined) {
-  return role === "OWNER" || role === "ADMIN";
+  return isTeamAdminRole(undefined, role);
 }
 
 teamRouter.get("/", async (req, res) => {

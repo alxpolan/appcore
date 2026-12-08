@@ -93,9 +93,12 @@ export function demoGuard(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+export function isTeamAdminRole(globalRole: string | null | undefined, teamRole: string | null | undefined): boolean {
+  return globalRole === "ADMIN" || teamRole === "OWNER" || teamRole === "ADMIN";
+}
+
 export function requireTeamAdminMw(req: Request, res: Response, next: NextFunction) {
-  if (req.user?.role === "ADMIN") return next();
-  if (req.teamRole === "OWNER" || req.teamRole === "ADMIN") return next();
+  if (isTeamAdminRole(req.user?.role, req.teamRole)) return next();
   res.status(403).json({ error: "Team admin role required" });
 }
 
@@ -281,7 +284,7 @@ export async function requireTeamAdmin(req: Request, res: Response): Promise<boo
     select: { role: true },
   });
 
-  if (!member || (member.role !== "OWNER" && member.role !== "ADMIN")) {
+  if (!isTeamAdminRole(req.user!.role, member?.role)) {
     res.status(403).json({ error: "Team admin role required" });
 
     return false;

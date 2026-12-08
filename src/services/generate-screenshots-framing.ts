@@ -16,6 +16,7 @@ import { normalizeLocale } from "./utils/country_lang";
 import type { ScreenshotSublines } from "./screenshot-subline-generator";
 import type { ScreenshotJobWithApp, VersionLocale } from "./generate-screenshots-types";
 import { EDITABLE_APP_VERSION_STATES } from "./utils/asc-editable-states";
+import { runConcurrent } from "./utils/concurrency";
 
 const FRAME_LOCALE_CONCURRENCY = 4;
 
@@ -162,21 +163,6 @@ function pickSourceLocale(targetLocale: string, sourceLocales: string[]): string
   if (sourceLocales.includes("en")) return "en";
 
   return sourceLocales.find((locale) => locale.toLowerCase().startsWith("en-")) ?? sourceLocales[0] ?? null;
-}
-
-async function runConcurrent<T>(items: T[], concurrency: number, worker: (item: T) => Promise<void>): Promise<void> {
-  const queue = [...items];
-  const workerCount = Math.max(1, Math.min(concurrency, items.length));
-
-  await Promise.all(
-    Array.from({ length: workerCount }, async () => {
-      while (queue.length > 0) {
-        const item = queue.shift();
-        if (item === undefined) return;
-        await worker(item);
-      }
-    }),
-  );
 }
 
 export interface FrameScreenshotsProgress {

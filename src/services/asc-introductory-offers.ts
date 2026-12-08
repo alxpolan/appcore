@@ -1,3 +1,5 @@
+import { isOneOf } from "./utils/asc-offer-validation";
+
 export const INTRODUCTORY_OFFER_MODES = ["FREE_TRIAL", "PAY_AS_YOU_GO", "PAY_UP_FRONT"] as const;
 
 export type IntroductoryOfferMode = (typeof INTRODUCTORY_OFFER_MODES)[number];
@@ -38,11 +40,11 @@ export interface IntroductoryOffer {
 }
 
 function isKnownMode(mode: string): mode is IntroductoryOfferMode {
-  return (INTRODUCTORY_OFFER_MODES as readonly string[]).includes(mode);
+  return isOneOf(mode, INTRODUCTORY_OFFER_MODES);
 }
 
 function isKnownDuration(duration: string): duration is IntroductoryOfferDuration {
-  return (INTRODUCTORY_OFFER_DURATIONS as readonly string[]).includes(duration);
+  return isOneOf(duration, INTRODUCTORY_OFFER_DURATIONS);
 }
 
 export function buildIntroductoryOfferBody(input: IntroductoryOfferInput) {

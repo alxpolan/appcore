@@ -1,23 +1,26 @@
-export const RETENTION_OFFER_MODES = ["PAY_AS_YOU_GO", "PAY_UP_FRONT", "FREE_TRIAL"] as const;
+import {
+  isOneOf,
+  requireNonEmptyTrimmed,
+  requirePositiveInteger,
+  SUBSCRIPTION_OFFER_DURATIONS,
+  SUBSCRIPTION_OFFER_MODES,
+  SUBSCRIPTION_OFFER_PLAN_TYPES,
+  type SubscriptionOfferDuration,
+  type SubscriptionOfferMode,
+  type SubscriptionOfferPlanType,
+} from "./utils/asc-offer-validation";
 
-export type RetentionOfferMode = (typeof RETENTION_OFFER_MODES)[number];
+export const RETENTION_OFFER_MODES = SUBSCRIPTION_OFFER_MODES;
 
-export const RETENTION_OFFER_DURATIONS = [
-  "THREE_DAYS",
-  "ONE_WEEK",
-  "TWO_WEEKS",
-  "ONE_MONTH",
-  "TWO_MONTHS",
-  "THREE_MONTHS",
-  "SIX_MONTHS",
-  "ONE_YEAR",
-] as const;
+export type RetentionOfferMode = SubscriptionOfferMode;
 
-export type RetentionOfferDuration = (typeof RETENTION_OFFER_DURATIONS)[number];
+export const RETENTION_OFFER_DURATIONS = SUBSCRIPTION_OFFER_DURATIONS;
 
-export const RETENTION_OFFER_PLAN_TYPES = ["MONTHLY", "UPFRONT"] as const;
+export type RetentionOfferDuration = SubscriptionOfferDuration;
 
-export type RetentionOfferPlanType = (typeof RETENTION_OFFER_PLAN_TYPES)[number];
+export const RETENTION_OFFER_PLAN_TYPES = SUBSCRIPTION_OFFER_PLAN_TYPES;
+
+export type RetentionOfferPlanType = SubscriptionOfferPlanType;
 
 export const RETENTION_OFFER_LIST_FIELDS =
   "referenceName,offerId,duration,offerMode,periodCount,customerEligibilityPaidSubscriptionDurationInMonths,customerEligibilityWaitBetweenOffersInMonths,targetSubscriptionPlanType,prices";
@@ -55,33 +58,15 @@ export interface RetentionOffer {
 }
 
 function isKnownMode(mode: string): mode is RetentionOfferMode {
-  return (RETENTION_OFFER_MODES as readonly string[]).includes(mode);
+  return isOneOf(mode, RETENTION_OFFER_MODES);
 }
 
 function isKnownDuration(duration: string): duration is RetentionOfferDuration {
-  return (RETENTION_OFFER_DURATIONS as readonly string[]).includes(duration);
+  return isOneOf(duration, RETENTION_OFFER_DURATIONS);
 }
 
 function isKnownPlanType(planType: string): planType is RetentionOfferPlanType {
-  return (RETENTION_OFFER_PLAN_TYPES as readonly string[]).includes(planType);
-}
-
-function requirePositiveInteger(value: number, field: string): number {
-  if (!Number.isInteger(value) || value < 1) {
-    throw new Error(`${field} must be a positive integer, got "${value}"`);
-  }
-
-  return value;
-}
-
-function requireNonEmptyTrimmed(value: string, field: string): string {
-  const trimmed = value?.trim();
-
-  if (!trimmed) {
-    throw new Error(`${field} is required and must not be blank`);
-  }
-
-  return trimmed;
+  return isOneOf(planType, RETENTION_OFFER_PLAN_TYPES);
 }
 
 export function buildRetentionOfferBody(input: RetentionOfferInput) {

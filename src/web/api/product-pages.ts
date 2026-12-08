@@ -3,8 +3,8 @@ import { createHash } from "crypto";
 import sharp from "sharp";
 import axios from "../../services/utils/http";
 import { logger } from "../../config";
-import { ascClientForUser as ascClientForUserOrNull } from "../../services/asc-client";
 import { requireAuth, bundleAccess } from "../auth";
+import { ascClientForUser } from "./asc-shared";
 import type {
   AppStoreConnectClient,
   ASCCustomProductPage,
@@ -22,13 +22,6 @@ export const productPagesRouter = Router();
 productPagesRouter.use(requireAuth);
 
 const MAX_SCREENSHOT_BYTES = 15 * 1024 * 1024;
-
-async function ascClientForUser(userId: string): Promise<AppStoreConnectClient> {
-  const asc = await ascClientForUserOrNull(userId);
-  if (!asc) throw new Error("App Store Connect credentials missing.");
-
-  return asc;
-}
 
 function pathParam(req: Request, name: string): string {
   const value = req.params[name];

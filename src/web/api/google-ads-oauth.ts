@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma, logger, env } from "../../config";
-import { requireTeamAdmin } from "../auth";
+import { requireTeamAdmin, isTeamAdminRole } from "../auth";
 import { encrypt } from "../../config/encryption";
 import {
   buildGoogleAdsAuthUrl,
@@ -76,8 +76,7 @@ googleAdsOAuthCallbackRouter.get("/oauth/callback", async (req, res) => {
       }),
     ]);
 
-    const isAdmin =
-      oauthUser?.role === "ADMIN" || oauthMember?.role === "OWNER" || oauthMember?.role === "ADMIN";
+    const isAdmin = isTeamAdminRole(oauthUser?.role, oauthMember?.role);
 
     if (!isAdmin) return fail("not_admin");
 

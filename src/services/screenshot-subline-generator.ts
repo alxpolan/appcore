@@ -1,6 +1,7 @@
 import { prisma, logger } from "../config";
 import { AIClient } from "./ai-client";
 import { LOCALE_MAP, type LocaleConfig } from "./utils/country_lang";
+import { runConcurrent } from "./utils/concurrency";
 
 export type ScreenshotSublines = Record<string, Record<string, string>>;
 
@@ -42,22 +43,6 @@ function metadataForLocale(
   return (
     latestVersionMetadata.find((item) => item.locale.toLowerCase() === lower) ??
     latestVersionMetadata.find((item) => item.locale.toLowerCase().split("-")[0] === languageCode)
-  );
-}
-
-async function runConcurrent<T>(items: T[], concurrency: number, worker: (item: T) => Promise<void>): Promise<void> {
-  const workerCount = Math.max(1, Math.min(concurrency, items.length));
-  let nextIndex = 0;
-
-  await Promise.all(
-    Array.from({ length: workerCount }, async () => {
-      while (nextIndex < items.length) {
-        const index = nextIndex;
-
-        nextIndex += 1;
-        await worker(items[index]);
-      }
-    }),
   );
 }
 

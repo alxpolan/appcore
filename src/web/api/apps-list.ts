@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../../config";
-import { appAccess } from "../auth";
+import { appAccess, isTeamAdminRole } from "../auth";
 import { ensureAccentColor } from "../../services/utils/icon-accent";
 import { AppStoreScraper } from "../../services/appstore-scraper";
 
@@ -41,7 +41,7 @@ appsRouter.get("/", async (req, res) => {
         include: { appAccess: true },
       });
 
-      const isPrivileged = member?.role === "OWNER" || member?.role === "ADMIN";
+      const isPrivileged = isTeamAdminRole(undefined, member?.role);
 
       if (!isPrivileged && member && member.appAccess.length > 0) {
         const allowedAppIds = member.appAccess.map((a) => a.appId);
