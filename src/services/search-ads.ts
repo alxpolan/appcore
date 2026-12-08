@@ -2,7 +2,7 @@ import axios, { AxiosInstance } from "./utils/http";
 import * as fs from "fs";
 import * as path from "path";
 import { logger, env } from "../config";
-import { generateClientSecret, type AppleAdsOrgCredentials } from "./apple-ads";
+import { generateClientSecret, querySearchTermPopularity, type AppleAdsCredentials } from "./apple-ads";
 
 interface SearchAdsToken {
   access_token: string;
@@ -12,8 +12,10 @@ interface SearchAdsToken {
 
 interface KeywordInsight {
   keyword: string;
+  country: string;
   popularity: number;
-  rankRange?: { low: number; high: number };
+  rankInGenre: number | null;
+  genre: string | null;
 }
 
 interface SearchTermSource {
@@ -49,7 +51,7 @@ export class AppleSearchAdsClient {
     });
   }
 
-  private clientSecret(): string {
+  private orgCredentials(): AppleAdsCredentials {
     const keyPath = path.resolve(env.APPLE_ADS_KEY_PATH || "./keys/apple_ads_private_key.pem");
 
     if (!fs.existsSync(keyPath)) {
@@ -62,14 +64,17 @@ export class AppleSearchAdsClient {
     const clientId = env.APPLE_ADS_CLIENT_ID || "";
     if (!clientId) throw new Error("APPLE_ADS_CLIENT_ID is required");
 
-    const creds: AppleAdsOrgCredentials = {
+    return {
+      orgId: env.APPLE_ADS_ORG_ID || "",
       clientId,
       teamId: env.APPLE_ADS_TEAM_ID || clientId,
       keyId: env.APPLE_ADS_KEY_ID || "",
       privateKey,
     };
+  }
 
-    return generateClientSecret(creds);
+  private clientSecret(): string {
+    return generateClientSecret(this.orgCredentials());
   }
 
   private async authenticate(): Promise<string> {
@@ -104,51 +109,23 @@ export class AppleSearchAdsClient {
     return this.accessToken;
   }
 
-  async getTargetingKeywords(appId: string, limit = 50): Promise<KeywordInsight[]> {
-    const recommended = await this.getRecommendedKeywords(appId, limit);
-    if (recommended.length > 0) return recommended;
-
+  async getKeywordPopularity(terms: string[], countriesOrRegions: string[]): Promise<KeywordInsight[]> {
     try {
-      const { data } = await this.client.post("/keywords/targeting", {
-        appId,
-        limit,
-      });
-
-      return (
-        data.data?.map((kw: any) => ({
-          keyword: kw.text,
-          popularity: kw.popularity ?? 0,
-        })) ?? []
-      );
-    } catch (error) {
-      logger.warn("Failed to get targeting keywords", {
-        error: error instanceof Error ? error.message : error,
-      });
-
-      return [];
-    }
-  }
-
-  async getRecommendedKeywords(appId: string, limit = 50): Promise<KeywordInsight[]> {
-    try {
-      const { data } = await this.client.post("/keywords/recommended", {
-        appId,
-        limit,
-      });
-
-      const results =
-        data.data?.map((kw: any) => ({
-          keyword: kw.text ?? kw.keyword,
-          popularity: kw.popularity ?? 0,
-        })) ?? [];
+      const results = await querySearchTermPopularity(this.orgCredentials(), terms, countriesOrRegions);
 
       if (results.length > 0) {
-        logger.info(`Got ${results.length} recommended keywords from Search Ads`);
+        logger.info(`Got popularity for ${results.length}/${terms.length * countriesOrRegions.length} keyword/country pairs from Apple Ads`);
       }
 
-      return results;
+      return results.map((r) => ({
+        keyword: r.term,
+        country: r.country,
+        popularity: r.popularity,
+        rankInGenre: r.rankInGenre,
+        genre: r.genre,
+      }));
     } catch (error) {
-      logger.debug("Recommended keywords not available", {
+      logger.warn("Failed to get keyword popularity from Apple Ads Platform API", {
         error: error instanceof Error ? error.message : error,
       });
 

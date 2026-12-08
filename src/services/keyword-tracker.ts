@@ -35,29 +35,35 @@ export class KeywordTracker {
     }
 
     try {
-      logger.info("Fetching keyword popularity from Apple Search Ads API...");
+      logger.info("Fetching keyword popularity from Apple Ads Platform API...");
       const ownApp = await prisma.app.findUnique({
         where: { bundleId: this.bundleId },
-        select: { trackId: true },
       });
 
-      const ascAppId = ownApp?.trackId?.toString() ?? "";
+      const tracked = await prisma.keyword.findMany({
+        where: {
+          country: this.country,
+          ...(ownApp ? { rankings: { some: { appId: ownApp.id } } } : {}),
+        },
+        select: { term: true },
+      });
 
-      if (!ascAppId) {
-        logger.debug("No trackId for app, skipping Search Ads popularity fetch");
+      if (tracked.length === 0) {
+        logger.debug("No tracked keywords for this app/country yet, skipping popularity fetch");
 
         return this.searchAdsPopularity;
       }
 
-      const keywords = await this.searchAds.getTargetingKeywords(ascAppId, 200);
+      const terms = tracked.map((k) => k.term);
+      const keywords = await this.searchAds.getKeywordPopularity(terms, [this.country]);
 
       for (const kw of keywords) {
         this.searchAdsPopularity.set(kw.keyword.toLowerCase(), kw.popularity);
       }
 
-      logger.info(`Got popularity data for ${keywords.length} keywords from Search Ads`);
+      logger.info(`Got popularity data for ${keywords.length}/${terms.length} keywords from Apple Ads`);
     } catch (error) {
-      logger.warn("Failed to fetch Search Ads data, will use estimates", {
+      logger.warn("Failed to fetch Apple Ads popularity data, will use estimates", {
         error: error instanceof Error ? error.message : error,
       });
     }
