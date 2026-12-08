@@ -29,6 +29,7 @@ import { postHogRouter } from "./api/posthog";
 import "./api/paywall-timing-analyses";
 import "./api/optimization-log";
 import { screenshotLocalCaptureRouter } from "./api/screenshot-local-capture";
+import { uploadsRouter } from "./api/uploads";
 import { requireAuth, loadTeamRole, requireWriteRole, demoGuard } from "./auth";
 import { mcpAuth, createMcpHandler } from "./mcp";
 import pushRouter from "./api/push";
@@ -101,6 +102,7 @@ app.post("/api/billing/webhook", express.raw({ type: "application/json" }), asyn
 });
 
 app.use("/api/screenshots", screenshotLocalCaptureRouter);
+app.use("/api/uploads", uploadsRouter);
 
 app.use(express.json({ limit: "25mb" }));
 

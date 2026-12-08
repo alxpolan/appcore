@@ -21,6 +21,7 @@ import { registerPaywallTimingTools } from "./tools/paywall-timing-tools";
 import { registerOptimizationLogTools } from "./tools/optimization-log-tools";
 import { registerBuildTools } from "./tools/build-tools";
 import { registerScreenshotPipelineTools } from "./tools/screenshot-pipeline-tools";
+import { registerUploadTools } from "./tools/upload-tools";
 
 export function createMcpServer(userId: string): McpServer {
   const server = withDefaultToolAnnotations(
@@ -51,6 +52,7 @@ export function createMcpServer(userId: string): McpServer {
   registerOptimizationLogTools(server, userId);
   registerBuildTools(server, userId);
   registerScreenshotPipelineTools(server, userId);
+  registerUploadTools(server, userId);
 
   return server;
 }

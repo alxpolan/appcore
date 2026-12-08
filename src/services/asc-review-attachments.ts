@@ -7,6 +7,7 @@ const DATA_URL_PATTERN = /^data:(video\/(mp4|quicktime)|image\/(png|jpe?g));base
 export interface ReviewAttachmentInput {
   fileDataUrl?: string;
   fileUrl?: string;
+  fileBytes?: { bytes: Buffer; contentType: string };
   fileName?: string;
 }
 
@@ -55,9 +56,22 @@ export async function resolveReviewAttachmentFile(
 ): Promise<ResolvedReviewAttachmentFile> {
   const hasDataUrl = (input.fileDataUrl?.trim() ?? "") !== "";
   const hasUrl = (input.fileUrl?.trim() ?? "") !== "";
+  const hasBytes = input.fileBytes != null;
 
-  if (Number(hasDataUrl) + Number(hasUrl) !== 1) {
-    throw new Error("Provide exactly one of fileDataUrl or fileUrl");
+  if (Number(hasDataUrl) + Number(hasUrl) + Number(hasBytes) !== 1) {
+    throw new Error("Provide exactly one of fileDataUrl, fileUrl or fileBytes");
+  }
+
+  if (hasBytes) {
+    const { bytes, contentType } = input.fileBytes!;
+
+    if (!/^(video\/(mp4|quicktime)|image\/(png|jpe?g))$/.test(contentType)) {
+      throw new Error(`Expected an MP4, MOV, PNG or JPEG file, got "${contentType}"`);
+    }
+
+    checkSize(bytes);
+
+    return { fileName: input.fileName?.trim() || defaultFileName(contentType), bytes };
   }
 
   if (hasDataUrl) {

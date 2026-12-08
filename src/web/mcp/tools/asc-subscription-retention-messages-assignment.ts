@@ -7,6 +7,7 @@ import {
   uploadRetentionMessageImage,
 } from "../../../services/asc-retention-messages";
 import { RETENTION_OFFER_LIST_FIELDS } from "../../../services/asc-retention-offers";
+import { consumePendingUpload } from "../../../services/pending-uploads";
 import { couldNotResolveAscAppId, createAscClient, getSettingsWithBundleId, hasAscCredentials } from "./shared";
 import { ascError, credentialsMissing, invalidInput, json } from "./asc-subscription-retention-messages-core";
 
@@ -17,7 +18,8 @@ export function registerAscSubscriptionRetentionMessageAssignmentTools(server: M
     {
       description:
         "Upload and attach an image to a retention message version. The image is only shown to subscribers " +
-        "when the message has no eligible offer. Provide exactly one of imageDataUrl or imageUrl. " +
+        "when the message has no eligible offer. Provide exactly one of uploadId or imageUrl — for uploadId, " +
+        "call create_upload first and PUT the image bytes to its uploadUrl. " +
         "Image must be a PNG, without transparency, at exactly 3840x2160 or 5244x2950 pixels.",
       inputSchema: {
         bundleId: z
@@ -27,12 +29,12 @@ export function registerAscSubscriptionRetentionMessageAssignmentTools(server: M
         retentionMessageVersionId: z
           .string()
           .describe("Retention message version ID from create_app_subscription_retention_message_version."),
-        imageDataUrl: z.string().optional().describe("PNG image as a data URL (data:image/png;base64,...)."),
+        uploadId: z.string().optional().describe("Upload ID from create_upload, after PUTting the PNG bytes to its uploadUrl."),
         imageUrl: z.string().optional().describe("HTTP(S) URL serving a PNG image."),
         fileName: z.string().optional().describe("Optional file name to use for the upload."),
       },
     },
-    async ({ bundleId, retentionMessageVersionId, imageDataUrl, imageUrl, fileName }) => {
+    async ({ bundleId, retentionMessageVersionId, uploadId, imageUrl, fileName }) => {
       const { settings, resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
       if (!hasAscCredentials(settings)) return credentialsMissing();
 
@@ -44,7 +46,17 @@ export function registerAscSubscriptionRetentionMessageAssignmentTools(server: M
           return { content: [{ type: "text" as const, text: couldNotResolveAscAppId(resolvedBundleId) }] };
         }
 
-        const file = await resolveRetentionMessageImageFile({ imageDataUrl, imageUrl, fileName });
+        const pending = uploadId ? consumePendingUpload(uploadId) : null;
+
+        if (uploadId && !pending) {
+          return invalidInput(new Error(`Upload ${uploadId} not found, expired, or not yet received — call create_upload again.`));
+        }
+
+        const file = await resolveRetentionMessageImageFile({
+          imageBytes: pending ? { bytes: pending.bytes!, contentType: pending.contentType ?? "image/png" } : undefined,
+          imageUrl,
+          fileName,
+        });
         const imageId = await uploadRetentionMessageImage(asc, app.id, file);
 
         const { data: placementResp } = await asc.client.post(

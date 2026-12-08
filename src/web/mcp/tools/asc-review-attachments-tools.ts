@@ -6,6 +6,7 @@ import {
   toReviewAttachment,
   uploadReviewAttachment,
 } from "../../../services/asc-review-attachments";
+import { consumePendingUpload } from "../../../services/pending-uploads";
 import {
   createAscClient,
   formatAscError,
@@ -127,31 +128,42 @@ export function registerAscReviewAttachmentTools(server: McpServer, userId: stri
     {
       description:
         "Upload a screen recording or screenshot as an App Review attachment. " +
-        "Provide exactly one of fileDataUrl (MP4, MOV, PNG or JPEG as a data URL) or fileUrl " +
-        "(a public http(s) URL, fetched server-side like screenshot studio overlays - use this for large videos). " +
+        "Provide exactly one of uploadId or fileUrl. For uploadId, call create_upload first (for MP4, MOV, PNG " +
+        "or JPEG files), PUT the file bytes to its uploadUrl, then pass the returned uploadId here. fileUrl is " +
+        "a public http(s) URL fetched server-side, as an alternative when the file is already hosted somewhere. " +
         "The file is uploaded through Apple's upload operations and confirmed automatically. " +
         "Takes a bundleId and uses the currently editable version; reviewer info must exist.",
       inputSchema: {
         bundleId: z.string().describe("App bundle ID (e.g. 'com.example.myapp')."),
-        fileDataUrl: z
+        uploadId: z
           .string()
           .optional()
-          .describe("The file as a data URL, e.g. 'data:video/mp4;base64,AAAA...'. Provide this or fileUrl, not both."),
+          .describe("Upload ID from create_upload, after PUTting the MP4/MOV/PNG/JPEG bytes to its uploadUrl."),
         fileUrl: z
           .string()
           .optional()
-          .describe("A public http(s) URL to fetch the file from, as an alternative to fileDataUrl."),
+          .describe("A public http(s) URL to fetch the file from, as an alternative to uploadId."),
         fileName: z.string().optional().describe("File name. Derived from the URL when omitted."),
       },
     },
-    async ({ bundleId, fileDataUrl, fileUrl, fileName }) => {
+    async ({ bundleId, uploadId, fileUrl, fileName }) => {
       const { settings } = await getSettingsWithBundleId(userId);
       if (!hasAscCredentials(settings)) return credentialsMissing();
 
       let file;
 
       try {
-        file = await resolveReviewAttachmentFile({ fileDataUrl, fileUrl, fileName });
+        const pending = uploadId ? consumePendingUpload(uploadId) : null;
+
+        if (uploadId && !pending) {
+          throw new Error(`Upload ${uploadId} not found, expired, or not yet received — call create_upload again.`);
+        }
+
+        file = await resolveReviewAttachmentFile({
+          fileBytes: pending ? { bytes: pending.bytes!, contentType: pending.contentType ?? "" } : undefined,
+          fileUrl,
+          fileName,
+        });
       } catch (err: any) {
         return invalidInput(err);
       }

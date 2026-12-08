@@ -5,6 +5,7 @@ export const REVIEW_SCREENSHOT_MAX_BYTES = 10 * 1024 * 1024;
 export interface ReviewScreenshotInput {
   imageDataUrl?: string;
   imageUrl?: string;
+  imageBytes?: { bytes: Buffer; contentType: string };
   fileName?: string;
 }
 
@@ -42,9 +43,24 @@ export async function resolveReviewScreenshotFile(
 ): Promise<ResolvedReviewScreenshotFile> {
   const hasDataUrl = (input.imageDataUrl?.trim() ?? "") !== "";
   const hasUrl = (input.imageUrl?.trim() ?? "") !== "";
+  const hasBytes = input.imageBytes != null;
 
-  if (Number(hasDataUrl) + Number(hasUrl) !== 1) {
-    throw new Error("Provide exactly one of imageDataUrl or imageUrl");
+  if (Number(hasDataUrl) + Number(hasUrl) + Number(hasBytes) !== 1) {
+    throw new Error("Provide exactly one of imageDataUrl, imageUrl or imageBytes");
+  }
+
+  if (hasBytes) {
+    const { bytes, contentType } = input.imageBytes!;
+
+    if (!/^image\/(png|jpe?g)$/.test(contentType)) {
+      throw new Error(`Expected a PNG or JPEG image, got "${contentType}"`);
+    }
+
+    if (bytes.length === 0 || bytes.length > REVIEW_SCREENSHOT_MAX_BYTES) {
+      throw new Error("Image must be non-empty and smaller than 10 MB");
+    }
+
+    return { fileName: input.fileName?.trim() || "review-screenshot.png", bytes };
   }
 
   if (hasDataUrl) {

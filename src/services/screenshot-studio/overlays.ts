@@ -204,6 +204,16 @@ export async function saveStudioOverlay(jobId: string, dataUrl: unknown): Promis
   return storeOverlayBuffer(jobId, buf);
 }
 
+export async function saveStudioOverlayFromBytes(jobId: string, buf: Buffer): Promise<StudioOverlayFile> {
+  assertStudioJobId(jobId);
+
+  const job = await prisma.screenshotJob.findUnique({ where: { id: jobId }, select: { id: true } });
+
+  if (!job) throw new Error(`Screenshot job ${jobId} not found`);
+
+  return storeOverlayBuffer(jobId, buf);
+}
+
 export async function saveStudioOverlayFromUrl(jobId: string, imageUrl: unknown): Promise<StudioOverlayFile> {
   assertStudioJobId(jobId);
 

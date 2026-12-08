@@ -206,6 +206,7 @@ export function buildRetentionMessageOffersLinkBody(offerIds: readonly string[])
 export interface RetentionMessageImageInput {
   imageDataUrl?: string;
   imageUrl?: string;
+  imageBytes?: { bytes: Buffer; contentType: string };
   fileName?: string;
 }
 
@@ -252,15 +253,23 @@ export async function resolveRetentionMessageImageFile(
 ): Promise<ResolvedRetentionMessageImageFile> {
   const hasDataUrl = (input.imageDataUrl?.trim() ?? "") !== "";
   const hasUrl = (input.imageUrl?.trim() ?? "") !== "";
+  const hasBytes = input.imageBytes != null;
 
-  if (Number(hasDataUrl) + Number(hasUrl) !== 1) {
-    throw new Error("Provide exactly one of imageDataUrl or imageUrl");
+  if (Number(hasDataUrl) + Number(hasUrl) + Number(hasBytes) !== 1) {
+    throw new Error("Provide exactly one of imageDataUrl, imageUrl or imageBytes");
   }
 
   let bytes: Buffer;
   let fileName: string;
 
-  if (hasDataUrl) {
+  if (hasBytes) {
+    if (input.imageBytes!.contentType !== "image/png") {
+      throw new Error(`Expected a PNG image, got "${input.imageBytes!.contentType}"`);
+    }
+
+    bytes = input.imageBytes!.bytes;
+    fileName = input.fileName?.trim() || "retention-message.png";
+  } else if (hasDataUrl) {
     const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(input.imageDataUrl!.trim());
 
     if (!match) {

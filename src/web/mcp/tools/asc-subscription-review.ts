@@ -5,6 +5,7 @@ import {
   toReviewScreenshot,
   uploadReviewScreenshot,
 } from "../../../services/asc-review-screenshots";
+import { consumePendingUpload } from "../../../services/pending-uploads";
 import {
   createAscClient,
   formatAscError,
@@ -131,30 +132,43 @@ export function registerAscSubscriptionReviewTools(server: McpServer, userId: st
     "upload_app_subscription_review_screenshot",
     {
       description:
-        "Upload the App Review screenshot for a subscription. " +
-        "Provide exactly one of imageDataUrl (PNG or JPEG as a data URL) or imageUrl (a public http(s) URL, fetched server-side like screenshot studio overlays). " +
+        "Upload the App Review screenshot for a subscription (this also covers in-app-purchase review screenshots, " +
+        "since ASC files subscriptions as a kind of in-app purchase). " +
+        "Provide exactly one of uploadId or imageUrl. For uploadId, call create_upload first (PNG or JPEG), " +
+        "PUT the image bytes to its uploadUrl, then pass the returned uploadId here. imageUrl is a public " +
+        "http(s) URL fetched server-side, as an alternative when the image is already hosted somewhere. " +
         "The image is uploaded through Apple's upload operations and confirmed automatically.",
       inputSchema: {
         subscriptionId: z.string().describe("Subscription ID from list_app_subscription_groups."),
-        imageDataUrl: z
+        uploadId: z
           .string()
           .optional()
-          .describe("The image as a data URL, e.g. 'data:image/png;base64,iVBORw0KG...'. Provide this or imageUrl, not both."),
+          .describe("Upload ID from create_upload, after PUTting the PNG/JPEG bytes to its uploadUrl."),
         imageUrl: z
           .string()
           .optional()
-          .describe("A public http(s) URL to fetch the image from, as an alternative to imageDataUrl."),
+          .describe("A public http(s) URL to fetch the image from, as an alternative to uploadId."),
         fileName: z.string().optional().describe("File name for the screenshot. Derived from the URL when omitted."),
       },
     },
-    async ({ subscriptionId, imageDataUrl, imageUrl, fileName }) => {
+    async ({ subscriptionId, uploadId, imageUrl, fileName }) => {
       const { settings } = await getSettingsWithBundleId(userId);
       if (!hasAscCredentials(settings)) return credentialsMissing();
 
       let file;
 
       try {
-        file = await resolveReviewScreenshotFile({ imageDataUrl, imageUrl, fileName });
+        const pending = uploadId ? consumePendingUpload(uploadId) : null;
+
+        if (uploadId && !pending) {
+          throw new Error(`Upload ${uploadId} not found, expired, or not yet received — call create_upload again.`);
+        }
+
+        file = await resolveReviewScreenshotFile({
+          imageBytes: pending ? { bytes: pending.bytes!, contentType: pending.contentType ?? "" } : undefined,
+          imageUrl,
+          fileName,
+        });
       } catch (err: any) {
         return invalidInput(err);
       }
