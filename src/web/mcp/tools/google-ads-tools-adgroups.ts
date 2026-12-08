@@ -13,7 +13,7 @@ import {
   updateGoogleAdsAdGroup,
   updateGoogleAdsKeywords,
 } from "../../../services/google-ads";
-import { isTeamAdmin, jsonResult, registerMutatingTool, textResult } from "./shared";
+import { jsonResult, registerMutatingTool, requireTeamAdmin, textResult } from "./shared";
 import { getGoogleAdsContext, googleAdsError, googleNegativeKeywordSchema, googleTargetingKeywordSchema } from "./google-ads-tools-shared";
 import {
   previousGoogleAdGroup,
@@ -62,9 +62,8 @@ export function registerGoogleAdsAdGroupTools(server: McpServer, userId: string)
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Creating ad groups requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Creating ad groups");
+      if (adminError) return adminError;
 
       try {
         const group = await createGoogleAdsAdGroup(ctx.creds, campaignId, { name, defaultBidAmount, status });
@@ -106,9 +105,8 @@ export function registerGoogleAdsAdGroupTools(server: McpServer, userId: string)
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Updating ad groups requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Updating ad groups");
+      if (adminError) return adminError;
 
       const previous = await previousGoogleAdGroup(ctx.creds, campaignId, adGroupId);
       try {
@@ -144,9 +142,8 @@ export function registerGoogleAdsAdGroupTools(server: McpServer, userId: string)
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Deleting ad groups requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Deleting ad groups");
+      if (adminError) return adminError;
 
       const previous = await previousGoogleAdGroup(ctx.creds, campaignId, adGroupId);
       try {
@@ -182,9 +179,8 @@ export function registerGoogleAdsAdGroupTools(server: McpServer, userId: string)
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Adding keywords requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Adding keywords");
+      if (adminError) return adminError;
 
       try {
         const added = await addGoogleAdsKeywords(ctx.creds, campaignId, adGroupId, keywords);
@@ -225,9 +221,8 @@ export function registerGoogleAdsAdGroupTools(server: McpServer, userId: string)
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Updating keywords requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Updating keywords");
+      if (adminError) return adminError;
 
       try {
         const updated = await updateGoogleAdsKeywords(ctx.creds, campaignId, adGroupId, updates);
@@ -262,9 +257,8 @@ export function registerGoogleAdsAdGroupTools(server: McpServer, userId: string)
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Deleting keywords requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Deleting keywords");
+      if (adminError) return adminError;
 
       const previous = await previousGoogleKeywordTexts(ctx.creds, campaignId, adGroupId, keywordIds);
       try {
@@ -335,9 +329,8 @@ export function registerGoogleAdsAdGroupTools(server: McpServer, userId: string)
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Editing negative keywords requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Editing negative keywords");
+      if (adminError) return adminError;
 
       if ((!add || add.length === 0) && (!removeIds || removeIds.length === 0)) {
         return textResult("Nothing to do: pass add and/or removeIds.");
@@ -396,9 +389,8 @@ export function registerGoogleAdsAdGroupTools(server: McpServer, userId: string)
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Creating ads requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Creating ads");
+      if (adminError) return adminError;
 
       try {
         const created = await createGoogleAdsResponsiveSearchAds(ctx.creds, adGroupId, ads);

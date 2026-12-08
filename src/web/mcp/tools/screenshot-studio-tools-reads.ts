@@ -14,15 +14,7 @@ import {
   studioBasename,
   studioRawImageSize,
 } from "../../../services/screenshot-studio";
-import {
-  appNotFoundWithListApps,
-  getSettingsWithBundleId,
-  mcpToolMessages,
-  registerMutatingTool,
-  textResult,
-  verifyMcpAppAccess,
-  verifyMcpAppAccessById,
-} from "./shared";
+import { registerMutatingTool, resolveMcpApp, textResult, verifyMcpAppAccessById } from "./shared";
 
 export function imageMimeType(basename: string): string {
   return /\.jpe?g$/i.test(basename) ? "image/jpeg" : "image/png";
@@ -55,16 +47,10 @@ export function registerScreenshotStudioReadTools(server: McpServer, userId: str
       },
     },
     async ({ bundleId, limit }: { bundleId?: string; limit: number }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) {
-        return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-      }
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) {
-        return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) {
+        return textResult(app.error);
       }
 
       const jobs = await prisma.screenshotJob.findMany({

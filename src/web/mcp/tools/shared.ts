@@ -97,6 +97,18 @@ export async function getSettingsWithBundleId(userId: string, bundleId?: string)
   return { settings, resolvedBundleId };
 }
 
+export async function resolveMcpApp(userId: string, bundleId?: string) {
+  const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+
+  if (!resolvedBundleId) return { error: mcpToolMessages.noBundleIdProvidedWithDefault };
+
+  const app = await verifyMcpAppAccess(userId, resolvedBundleId);
+
+  if (!app) return { error: appNotFoundWithListApps(resolvedBundleId) };
+
+  return app;
+}
+
 export { hasAscCredentials } from "../../../services/asc-client";
 
 export function textResult(text: string) {
@@ -143,6 +155,12 @@ export async function isTeamAdmin(userId: string, teamId: string): Promise<boole
   });
 
   return member?.role === "OWNER" || member?.role === "ADMIN";
+}
+
+export async function requireTeamAdmin(userId: string, teamId: string, action: string) {
+  if (await isTeamAdmin(userId, teamId)) return null;
+
+  return textResult(`${action} requires the team admin role.`);
 }
 
 export async function createAscClient(settings: EffectiveSettings) {

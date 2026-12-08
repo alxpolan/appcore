@@ -3,15 +3,7 @@ import { z } from "zod/v3";
 import { prisma } from "../../../config";
 import { computeOptimizationLogTrialCounts } from "../../../services/optimization-log-trial-counts";
 import { createOptimizationLogLane, getOrSeedOptimizationLogLanes } from "../../../services/optimization-log-lanes";
-import {
-  appNotFoundWithListApps,
-  getSettingsWithBundleId,
-  jsonResult,
-  mcpToolMessages,
-  registerMutatingTool,
-  textResult,
-  verifyMcpAppAccess,
-} from "./shared";
+import { jsonResult, registerMutatingTool, resolveMcpApp, textResult } from "./shared";
 
 const laneSchema = z
   .string()
@@ -65,13 +57,9 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       },
     },
     async ({ bundleId, lane, country }: { bundleId?: string; lane?: string; country?: string }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) return textResult(app.error);
 
       const entries = await prisma.optimizationLogEntry.findMany({
         where: {
@@ -132,13 +120,9 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       endDate?: string;
       country?: string;
     }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) return textResult(app.error);
 
       let cleanedStartDate: Date | null;
       let cleanedEndDate: Date | null;
@@ -237,13 +221,9 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       startDate: string;
       endDate?: string;
     }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) return textResult(app.error);
 
       const cleanedLane = await resolveLane(app.bundleId, lane);
 
@@ -336,13 +316,9 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       startDate?: string;
       endDate?: string | null;
     }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) return textResult(app.error);
 
       const existing = await prisma.optimizationLogEntry.findUnique({ where: { id: entryId } });
 
@@ -425,13 +401,9 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       },
     },
     async ({ bundleId, entryId }: { bundleId?: string; entryId: string }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) return textResult(app.error);
 
       const existing = await prisma.optimizationLogEntry.findUnique({ where: { id: entryId } });
 
@@ -463,13 +435,9 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       },
     },
     async ({ bundleId }: { bundleId?: string }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) return textResult(app.error);
 
       const lanes = await getOrSeedOptimizationLogLanes(app.bundleId);
 
@@ -492,13 +460,9 @@ export function registerOptimizationLogTools(server: McpServer, userId: string) 
       },
     },
     async ({ bundleId, label }: { bundleId?: string; label: string }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) return textResult(app.error);
 
       const lane = await createOptimizationLogLane(app.bundleId, label.trim());
 

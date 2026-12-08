@@ -8,7 +8,7 @@ import {
   listAppleAdsProductPages,
   resolveAppOrgByAdamId,
 } from "../../../services/apple-ads";
-import { isTeamAdmin, jsonResult, textResult } from "./shared";
+import { jsonResult, requireTeamAdmin, textResult } from "./shared";
 import {
   adsError,
   getAppleAdsContext,
@@ -130,9 +130,8 @@ export function registerAppleAdsCppTools(server: McpServer, userId: string) {
       const ctx = await getCampaignAppleAdsContext(userId, campaignId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Connecting a Custom Product Page to an ad group requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Connecting a Custom Product Page to an ad group");
+      if (adminError) return adminError;
 
       try {
         const campaign = await getAppleAdsCampaign(ctx.creds, campaignId);

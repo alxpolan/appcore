@@ -17,7 +17,7 @@ import {
   validateCreateCampaignInput,
 } from "../../../services/apple-ads";
 import { getAppleAdsCampaignRevenue, mergeCountryRevenue } from "../../../services/apple-ads-revenue";
-import { isTeamAdmin, jsonResult, textResult } from "./shared";
+import { jsonResult, requireTeamAdmin, textResult } from "./shared";
 import {
   adsError,
   getAppleAdsContext,
@@ -386,9 +386,8 @@ export function registerAppleAdsCampaignTools(server: McpServer, userId: string)
       const ctx = await getAppleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Creating campaigns requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Creating campaigns");
+      if (adminError) return adminError;
 
       let input;
 
@@ -435,9 +434,8 @@ export function registerAppleAdsCampaignTools(server: McpServer, userId: string)
       const base = await getAppleAdsContext(userId);
       if ("error" in base) return textResult(base.error);
 
-      if (!(await isTeamAdmin(userId, base.teamId))) {
-        return textResult("Publishing campaigns requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, base.teamId, "Publishing campaigns");
+      if (adminError) return adminError;
 
       const ctx = await getCampaignAppleAdsContext(userId, campaignId);
       if ("error" in ctx) return textResult(ctx.error);
@@ -472,9 +470,8 @@ export function registerAppleAdsCampaignTools(server: McpServer, userId: string)
       const base = await getAppleAdsContext(userId);
       if ("error" in base) return textResult(base.error);
 
-      if (!(await isTeamAdmin(userId, base.teamId))) {
-        return textResult("Deleting campaigns requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, base.teamId, "Deleting campaigns");
+      if (adminError) return adminError;
 
       const ctx = await getCampaignAppleAdsContext(userId, campaignId);
       if ("error" in ctx) return textResult(ctx.error);
@@ -520,9 +517,8 @@ export function registerAppleAdsCampaignTools(server: McpServer, userId: string)
       const base = await getAppleAdsContext(userId);
       if ("error" in base) return textResult(base.error);
 
-      if (!(await isTeamAdmin(userId, base.teamId))) {
-        return textResult("Updating campaigns requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, base.teamId, "Updating campaigns");
+      if (adminError) return adminError;
 
       const ctx = await getCampaignAppleAdsContext(userId, campaignId);
       if ("error" in ctx) return textResult(ctx.error);

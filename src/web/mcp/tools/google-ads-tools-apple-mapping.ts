@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod/v3";
 import { prisma } from "../../../config";
 import { resolveGoogleAdsRange } from "../../../services/google-ads";
-import { getMcpAllowedAppIds, getMcpUserTeamId, isTeamAdmin, jsonResult, registerMutatingTool, textResult, type ToolSummary } from "./shared";
+import { getMcpAllowedAppIds, getMcpUserTeamId, jsonResult, registerMutatingTool, requireTeamAdmin, textResult, type ToolSummary } from "./shared";
 import { googleAdsError, rangeSchema } from "./google-ads-tools-shared";
 import { mergeCampaignDayMetrics } from "../../../services/utils/google-ads-mapping";
 
@@ -137,9 +137,8 @@ export function registerGoogleAdsAppleMappingTools(server: McpServer, userId: st
       const teamId = await getMcpUserTeamId(userId);
       if (!teamId) return textResult("No team found for this user.");
 
-      if (!(await isTeamAdmin(userId, teamId))) {
-        return textResult("Linking campaign tokens requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, teamId, "Linking campaign tokens");
+      if (adminError) return adminError;
 
       try {
         const mapping = await upsertGoogleAdsAppleMapping(teamId, campaignId, bundleId, ctToken);
@@ -175,9 +174,8 @@ export function registerGoogleAdsAppleMappingTools(server: McpServer, userId: st
       const teamId = await getMcpUserTeamId(userId);
       if (!teamId) return textResult("No team found for this user.");
 
-      if (!(await isTeamAdmin(userId, teamId))) {
-        return textResult("Removing campaign token links requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, teamId, "Removing campaign token links");
+      if (adminError) return adminError;
 
       try {
         await prisma.googleAdsCampaignToken.deleteMany({ where: { teamId, googleCampaignId: campaignId } });

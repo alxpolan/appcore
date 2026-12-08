@@ -4,16 +4,12 @@ import { logger, prisma } from "../../../config";
 import { fetchLatestCommit } from "../../../services/github";
 import { runBuildJob } from "../../../services/build-binary";
 import {
-  appNotFoundWithListApps,
-  getMcpUserTeamId,
-  getSettingsWithBundleId,
-  isTeamAdmin,
   jsonResult,
-  mcpToolMessages,
   registerMutatingTool,
+  requireTeamAdmin,
   resolveGithubAccessToken,
+  resolveMcpApp,
   textResult,
-  verifyMcpAppAccess,
 } from "./shared";
 
 export function registerBuildTools(server: McpServer, userId: string) {
@@ -31,11 +27,8 @@ export function registerBuildTools(server: McpServer, userId: string) {
       },
     },
     async ({ bundleId, limit }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      const app = await resolveMcpApp(userId, bundleId);
+      if ("error" in app) return textResult(app.error);
 
       const jobs = await prisma.buildJob.findMany({
         where: { appId: app.id },
@@ -70,11 +63,8 @@ export function registerBuildTools(server: McpServer, userId: string) {
       },
     },
     async ({ bundleId, jobId }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      const app = await resolveMcpApp(userId, bundleId);
+      if ("error" in app) return textResult(app.error);
 
       const job = await prisma.buildJob.findFirst({
         where: { id: jobId, appId: app.id },
@@ -107,17 +97,11 @@ export function registerBuildTools(server: McpServer, userId: string) {
       },
     },
     async ({ bundleId }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
+      const app = await resolveMcpApp(userId, bundleId);
+      if ("error" in app) return textResult(app.error);
 
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
-
-      const teamId = await getMcpUserTeamId(userId);
-
-      if (!teamId || !(await isTeamAdmin(userId, teamId))) {
-        return textResult("Starting a build requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, app.teamId!, "Starting a build");
+      if (adminError) return adminError;
 
       const token = await resolveGithubAccessToken(app);
       if (typeof token !== "string") return textResult(token.error);

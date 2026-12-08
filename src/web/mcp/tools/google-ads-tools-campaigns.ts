@@ -13,7 +13,7 @@ import {
   updateGoogleAdsCampaignStatus,
   validateGoogleAdsCreateCampaignInput,
 } from "../../../services/google-ads";
-import { isTeamAdmin, jsonResult, registerMutatingTool, textResult } from "./shared";
+import { jsonResult, registerMutatingTool, requireTeamAdmin, textResult } from "./shared";
 import {
   getGoogleAdsContext,
   googleAdsError,
@@ -324,9 +324,8 @@ export function registerGoogleAdsCampaignTools(server: McpServer, userId: string
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Creating campaigns requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Creating campaigns");
+      if (adminError) return adminError;
 
       const token = String(params.ctToken ?? "").trim() || null;
       const groups = Array.isArray(params.adGroups) ? params.adGroups : [];
@@ -396,9 +395,8 @@ export function registerGoogleAdsCampaignTools(server: McpServer, userId: string
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Publishing campaigns requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Publishing campaigns");
+      if (adminError) return adminError;
 
       const previous = await previousGoogleCampaign(ctx.creds, campaignId);
       try {
@@ -429,9 +427,8 @@ export function registerGoogleAdsCampaignTools(server: McpServer, userId: string
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Deleting campaigns requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Deleting campaigns");
+      if (adminError) return adminError;
 
       const previous = await previousGoogleCampaign(ctx.creds, campaignId);
       try {
@@ -518,9 +515,8 @@ export function registerGoogleAdsCampaignTools(server: McpServer, userId: string
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Updating campaigns requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Updating campaigns");
+      if (adminError) return adminError;
 
       const previous = await previousGoogleCampaign(ctx.creds, campaignId);
       try {
@@ -572,9 +568,8 @@ export function registerGoogleAdsCampaignTools(server: McpServer, userId: string
       const ctx = await getGoogleAdsContext(userId);
       if ("error" in ctx) return textResult(ctx.error);
 
-      if (!(await isTeamAdmin(userId, ctx.teamId))) {
-        return textResult("Updating campaign targeting requires the team admin role.");
-      }
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Updating campaign targeting");
+      if (adminError) return adminError;
 
       if (locationIds === undefined && languageIds === undefined) {
         return textResult("Pass locationIds and/or languageIds.");

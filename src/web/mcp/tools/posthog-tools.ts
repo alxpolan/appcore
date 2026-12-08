@@ -11,15 +11,7 @@ import {
   type MilestoneVariant,
 } from "../../../services/posthog-milestones";
 import { loadAudience, parseAudienceFilters, resolveDateRange } from "../../../services/posthog-audience";
-import {
-  appNotFoundWithListApps,
-  getSettingsWithBundleId,
-  jsonResult,
-  mcpToolMessages,
-  registerMutatingTool,
-  textResult,
-  verifyMcpAppAccess,
-} from "./shared";
+import { jsonResult, registerMutatingTool, resolveMcpApp, textResult } from "./shared";
 import { adsError, getCampaignAppleAdsContext, rangeSchema, registerAdsReadTool } from "./ads-tools-shared";
 
 const unavailable = (reason: string) => jsonResult({ available: false, reason, totalInstalls: 0, milestones: [] });
@@ -42,13 +34,11 @@ export function registerPostHogTools(server: McpServer, userId: string) {
       },
     },
     async ({ bundleId }: { bundleId?: string }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      const app = await resolveMcpApp(userId, bundleId);
+      if ("error" in app) return textResult(app.error);
       const milestones = (app.postHogMilestones as MilestoneDefinition[] | null) ?? [];
 
-      return jsonResult({ bundleId: resolvedBundleId, milestones });
+      return jsonResult({ bundleId: app.bundleId, milestones });
     },
   );
 
@@ -80,10 +70,8 @@ export function registerPostHogTools(server: McpServer, userId: string) {
       },
     },
     async ({ bundleId, milestones }: { bundleId?: string; milestones: MilestoneDefinition[] }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      const app = await resolveMcpApp(userId, bundleId);
+      if ("error" in app) return textResult(app.error);
       const cleaned: MilestoneDefinition[] = milestones.map((m) => ({
         eventName: m.eventName.trim(),
         label: m.label.trim(),
@@ -95,7 +83,7 @@ export function registerPostHogTools(server: McpServer, userId: string) {
         data: { postHogMilestones: cleaned as unknown as Prisma.InputJsonValue },
       });
 
-      return jsonResult({ ok: true, bundleId: resolvedBundleId, milestones: cleaned });
+      return jsonResult({ ok: true, bundleId: app.bundleId, milestones: cleaned });
     },
     {
       summarize: (args) => ({
@@ -128,13 +116,9 @@ export function registerPostHogTools(server: McpServer, userId: string) {
       },
     },
     async ({ bundleId, days, period, startDate, endDate, country, platform, appVersion }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) return textResult(app.error);
 
       const settings = await prisma.teamSettings.findUnique({ where: { teamId: app.teamId! } });
 

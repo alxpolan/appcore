@@ -5,15 +5,7 @@ import { decryptNullable } from "../../../config/encryption";
 import { DEFAULT_BUCKET_BOUNDARIES_SECONDS, parseBucketBoundaries } from "../../../services/paywall-timing";
 import { runPaywallTimingRawReport, runPaywallTimingReport } from "../../../services/paywall-timing-report";
 import { parseAudienceFilters, resolveDateRange } from "../../../services/posthog-audience";
-import {
-  appNotFoundWithListApps,
-  getSettingsWithBundleId,
-  jsonResult,
-  mcpToolMessages,
-  registerMutatingTool,
-  textResult,
-  verifyMcpAppAccess,
-} from "./shared";
+import { jsonResult, registerMutatingTool, resolveMcpApp, textResult } from "./shared";
 import { rangeSchema } from "./ads-tools-shared";
 
 const bucketBoundariesSchema = z
@@ -38,13 +30,9 @@ async function resolvePaywallTimingContext(
   userId: string,
   args: { bundleId?: string; analysisId?: string; anchorEvent?: string; paywallSource?: string },
 ): Promise<AnalysisContext | { error: string }> {
-  const { resolvedBundleId } = await getSettingsWithBundleId(userId, args.bundleId);
+  const app = await resolveMcpApp(userId, args.bundleId);
 
-  if (!resolvedBundleId) return { error: mcpToolMessages.noBundleIdProvidedWithDefault };
-
-  const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-  if (!app) return { error: appNotFoundWithListApps(resolvedBundleId) };
+  if ("error" in app) return app;
 
   const teamSettings = await prisma.teamSettings.findUnique({ where: { teamId: app.teamId! } });
 
@@ -103,13 +91,9 @@ export function registerPaywallTimingTools(server: McpServer, userId: string) {
       },
     },
     async ({ bundleId }: { bundleId?: string }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) return textResult(app.error);
 
       const analyses = await prisma.paywallTimingAnalysis.findMany({
         where: { bundleId: app.bundleId },
@@ -161,13 +145,9 @@ export function registerPaywallTimingTools(server: McpServer, userId: string) {
       paywallSource?: string;
       bucketBoundariesSeconds?: number[];
     }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) return textResult(app.error);
 
       const cleanedBoundaries = parseBucketBoundaries(bucketBoundariesSeconds ?? DEFAULT_BUCKET_BOUNDARIES_SECONDS);
 
@@ -234,13 +214,9 @@ export function registerPaywallTimingTools(server: McpServer, userId: string) {
       paywallSource?: string | null;
       bucketBoundariesSeconds?: number[];
     }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) return textResult(app.error);
 
       const existing = await prisma.paywallTimingAnalysis.findUnique({ where: { id: analysisId } });
 
@@ -291,13 +267,9 @@ export function registerPaywallTimingTools(server: McpServer, userId: string) {
       },
     },
     async ({ bundleId, analysisId }: { bundleId?: string; analysisId: string }) => {
-      const { resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
+      const app = await resolveMcpApp(userId, bundleId);
 
-      if (!resolvedBundleId) return textResult(mcpToolMessages.noBundleIdProvidedWithDefault);
-
-      const app = await verifyMcpAppAccess(userId, resolvedBundleId);
-
-      if (!app) return textResult(appNotFoundWithListApps(resolvedBundleId));
+      if ("error" in app) return textResult(app.error);
 
       const existing = await prisma.paywallTimingAnalysis.findUnique({ where: { id: analysisId } });
 
