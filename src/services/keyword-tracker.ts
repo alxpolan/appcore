@@ -120,11 +120,14 @@ export class KeywordTracker {
     const realPopularity = searchAdsData.get(keywordTerm.toLowerCase());
     const finalPopularity = realPopularity ?? popularity;
 
+    const finalDifficulty =
+      realPopularity != null ? Math.min(100, Math.max(1, Math.round(difficulty + (realPopularity - 50) * 0.15))) : difficulty;
+
     await prisma.keyword.update({
       where: { id: keyword.id },
       data: {
         popularity: finalPopularity,
-        difficulty,
+        difficulty: finalDifficulty,
         searchVolume,
       },
     });

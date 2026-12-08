@@ -14,6 +14,7 @@ interface ITunesResult {
   price: number;
   version: string;
   minimumOsVersion?: string;
+  releaseDate?: string;
   currentVersionReleaseDate?: string;
   releaseNotes?: string;
   screenshotUrls: string[];
@@ -26,6 +27,10 @@ interface ITunesResult {
 interface ITunesSearchResponse {
   resultCount: number;
   results: ITunesResult[];
+}
+
+function clampScore(value: number, min = 0): number {
+  return Math.min(100, Math.max(min, value));
 }
 
 export class AppStoreScraperItunes {
@@ -172,12 +177,49 @@ export class AppStoreScraperItunes {
     const top10MaxRatings = top10.length > 0 ? Math.max(...top10.map((r) => r.userRatingCount ?? 0)) : 0;
 
     const blendedAvgRatings = top3AvgRatings * 0.6 + top10AvgRatings * 0.4;
-    const baseDifficulty = Math.round((Math.log10(blendedAvgRatings + 10) - 1) * 20);
+    const ratingVolumeRaw = clampScore(Math.round((Math.log10(blendedAvgRatings + 10) - 1) * 25));
 
-    const dominanceBonus =
-      top10MaxRatings > 5_000_000 ? 8 : top10MaxRatings > 1_000_000 ? 5 : top10MaxRatings > 100_000 ? 2 : 0;
+    const titleMatchWeightSum = top10.reduce((sum, r, i) => {
+      const matches = (r.trackName ?? "").toLowerCase().includes(termLower);
 
-    const difficulty = Math.min(100, Math.max(1, baseDifficulty + dominanceBonus));
+      return sum + (matches ? 10 - i : 0);
+    }, 0);
+
+    const titleMatchRaw = clampScore(Math.round((titleMatchWeightSum / 55) * 100));
+
+    const ratedApps = top10.filter((r) => r.averageUserRating != null);
+    const avgStarRating =
+      ratedApps.length > 0 ? ratedApps.reduce((s, r) => s + (r.averageUserRating ?? 0), 0) / ratedApps.length : 0;
+
+    const qualityRaw = clampScore(Math.round((avgStarRating / 5) * 100));
+
+    const dominanceRaw =
+      top10MaxRatings > 5_000_000 ? 100 : top10MaxRatings > 1_000_000 ? 70 : top10MaxRatings > 100_000 ? 35 : 0;
+
+    const uniqueSellers = new Set(top10.map((r) => r.sellerName)).size;
+    const diversityRatio = top10.length > 0 ? uniqueSellers / top10.length : 1;
+    const diversityRaw = clampScore(Math.round((1 - diversityRatio) * 100));
+
+    const agedApps = top10.filter((r) => r.releaseDate);
+    const avgAgeYears =
+      agedApps.length > 0
+        ? agedApps.reduce((s, r) => s + (Date.now() - new Date(r.releaseDate!).getTime()) / (365.25 * 24 * 60 * 60 * 1000), 0) /
+          agedApps.length
+        : 0;
+
+    const maturityRaw = clampScore(Math.round(avgAgeYears * 10));
+
+    const difficulty = clampScore(
+      Math.round(
+        ratingVolumeRaw * 0.4 +
+          titleMatchRaw * 0.2 +
+          qualityRaw * 0.1 +
+          dominanceRaw * 0.15 +
+          diversityRaw * 0.08 +
+          maturityRaw * 0.07,
+      ),
+      1,
+    );
 
     const searchVolume = resultCount;
 
@@ -185,7 +227,8 @@ export class AppStoreScraperItunes {
       `Keyword "${term}": popularity=${popularity} ` +
         `(ac=${autocompleteScore} depth=${depthScore} eng=${engagementScore} qual=${qualityScore} ` +
         `exactIdx=${exactIndex} prefixIdx=${prefixIndex} results=${resultCount} mult=${popularityMultiplier}), ` +
-        `difficulty=${difficulty} (blendedAvg=${Math.round(blendedAvgRatings)} domBonus=${dominanceBonus}), ` +
+        `difficulty=${difficulty} (ratingVol=${ratingVolumeRaw} titleMatch=${titleMatchRaw} quality=${qualityRaw} ` +
+        `dominance=${dominanceRaw} diversity=${diversityRaw} maturity=${maturityRaw}), ` +
         `volume=${searchVolume}`,
     );
 
