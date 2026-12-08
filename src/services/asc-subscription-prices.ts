@@ -8,6 +8,7 @@ const BULK_APPLY_CHUNK_DELAY_MS = 500;
 const RATE_LIMIT_MAX_RETRIES = 5;
 const RATE_LIMIT_DEFAULT_BACKOFF_MS = 3000;
 const OVERRIDE_LOOKUP_CONCURRENCY = 2;
+const SUBSCRIPTION_PRICES_MAX_PAGES = 10;
 
 export interface SubscriptionPriceApplyItem {
   territory: string;
@@ -95,27 +96,55 @@ async function fetchUsdProceeds(asc: AppStoreConnectClient, pricePointId: string
   return equalizations.find((p) => p.territory === USD_TERRITORY)?.proceeds ?? null;
 }
 
-export async function fetchSubscriptionPrices(asc: AppStoreConnectClient, subscriptionId: string): Promise<SubscriptionPrice[]> {
-  const { data: resp } = await asc.client.get(`/subscriptions/${subscriptionId}/prices`, {
-    params: {
+export async function fetchSubscriptionPrices(
+  asc: AppStoreConnectClient,
+  subscriptionId: string,
+  opts: { territory?: string } = {},
+): Promise<SubscriptionPrice[]> {
+  const allData: any[] = [];
+  const allIncluded: any[] = [];
+
+  let cursor: string | null = null;
+
+  for (let page = 0; page < SUBSCRIPTION_PRICES_MAX_PAGES; page++) {
+    const params: Record<string, unknown> = {
       include: "territory,subscriptionPricePoint",
       "fields[subscriptionPrices]": "startDate,preserved,territory,subscriptionPricePoint",
       "fields[territories]": "currency",
       "fields[subscriptionPricePoints]": "customerPrice,proceeds,territory",
       limit: 200,
-    },
-  });
+      ...(opts.territory ? { "filter[territory]": opts.territory } : {}),
+      ...(cursor ? { cursor } : {}),
+    };
 
-  const included: any[] = resp.included ?? [];
+    const { data: resp } = await asc.client.get(`/subscriptions/${subscriptionId}/prices`, { params });
+    const pageItems: any[] = resp.data ?? [];
+
+    allData.push(...pageItems);
+    allIncluded.push(...(resp.included ?? []));
+
+    const nextLink = resp.links?.next;
+
+    if (!nextLink || pageItems.length === 0) break;
+
+    try {
+      cursor = new URL(nextLink).searchParams.get("cursor");
+    } catch {
+      break;
+    }
+
+    if (!cursor) break;
+  }
+
   const terrMap = new Map<string, any>(
-    included.filter((i: any) => i.type === "territories").map((t: any) => [t.id, t]),
+    allIncluded.filter((i: any) => i.type === "territories").map((t: any) => [t.id, t]),
   );
 
   const ppMap = new Map<string, any>(
-    included.filter((i: any) => i.type === "subscriptionPricePoints").map((pp: any) => [pp.id, pp]),
+    allIncluded.filter((i: any) => i.type === "subscriptionPricePoints").map((pp: any) => [pp.id, pp]),
   );
 
-  const prices = (resp.data ?? []).map((p: any) => {
+  const prices = allData.map((p: any) => {
     const terrId = p.relationships?.territory?.data?.id ?? null;
     const ppId = p.relationships?.subscriptionPricePoint?.data?.id ?? null;
     const terr = terrId ? terrMap.get(terrId) : null;
@@ -155,7 +184,7 @@ export async function bulkApplySubscriptionPrices(
   asc: AppStoreConnectClient,
   subscriptionId: string,
   items: SubscriptionPriceApplyItem[],
-  opts: { startDate?: string; preserveCurrentPrice?: boolean } = {},
+  opts: { startDate?: string; preserveCurrentPrice?: boolean; onProgress?: (done: number, total: number) => void } = {},
 ): Promise<SubscriptionPriceApplyResult[]> {
   const daysFromNow = (n: number) => {
     const d = new Date();
@@ -238,6 +267,7 @@ export async function bulkApplySubscriptionPrices(
     );
 
     results.push(...chunkResults);
+    opts.onProgress?.(results.length, items.length);
 
     if (i + BULK_APPLY_CONCURRENCY < items.length) await sleep(BULK_APPLY_CHUNK_DELAY_MS);
   }
@@ -320,7 +350,12 @@ export async function equalizeSubscriptionPrices(
   asc: AppStoreConnectClient,
   subscriptionId: string,
   basePricePointId: string,
-  opts: { startDate?: string; preserveCurrentPrice?: boolean; overrides?: Record<string, string> } = {},
+  opts: {
+    startDate?: string;
+    preserveCurrentPrice?: boolean;
+    overrides?: Record<string, string>;
+    onProgress?: (done: number, total: number) => void;
+  } = {},
 ): Promise<{
   equalizations: EqualizedPricePoint[];
   overrides: SubscriptionPriceOverrideResult[];

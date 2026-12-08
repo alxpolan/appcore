@@ -5,7 +5,15 @@ import { configureSubscriptionAvailability } from "../../../services/asc-subscri
 import {
   equalizeSubscriptionPrices,
   fetchSubscriptionPriceEqualizations,
+  fetchSubscriptionPrices,
 } from "../../../services/asc-subscription-prices";
+import {
+  completeSubscriptionPriceJob,
+  createSubscriptionPriceJob,
+  failSubscriptionPriceJob,
+  getSubscriptionPriceJob,
+  updateSubscriptionPriceJobProgress,
+} from "../../../services/subscription-price-jobs";
 import {
   createAscClient,
   formatAscError,
@@ -135,16 +143,17 @@ export function registerAscSubscriptionPriceTools(server: McpServer, userId: str
         "to call create_app_subscription_price once per country. Unlike the web app's 'Smart Pricing' feature, " +
         "this applies Apple's raw equalized price points directly, without any extra per-country multiplier " +
         "adjustment. Use preview_app_subscription_price_equalization first to see the resulting prices. " +
-        "Requests to Apple are throttled and retried automatically to avoid rate limiting, so this can take a " +
-        "while for a subscription with many territories. " +
+        "Requests to Apple are throttled and retried automatically to avoid rate limiting, so this runs as a " +
+        "background job instead of blocking the call — it returns a jobId immediately; poll it with " +
+        "get_app_subscription_price_equalization_status until status is done or failed. " +
         "Use overrides to set specific territories to a different customer price than the raw equalization, " +
         "instead of calling create_app_subscription_price separately afterwards. Each key is either a " +
         "territory code (e.g. 'DEU') or a currency code shortcut that applies to every territory sharing that " +
         "currency (e.g. 'EUR' for all Eurozone territories); the value is the exact customer price string to " +
         "look up among that subscription's own price points for each matched territory, e.g. " +
         "{ \"EUR\": \"19.99\", \"GBP\": \"17.99\" }. " +
-        "Returns a per-territory ok/error result list — some territories can still fail individually (e.g. " +
-        "a required future start date), without blocking the rest.",
+        "The final status includes a per-territory ok/error result list — some territories can still fail " +
+        "individually (e.g. a required future start date), without blocking the rest.",
       inputSchema: {
         subscriptionId: z.string().describe("Subscription ID from list_app_subscription_groups."),
         basePricePointId: z.string().describe("Base price point ID from list_app_subscription_price_points, for USA."),
@@ -172,36 +181,86 @@ export function registerAscSubscriptionPriceTools(server: McpServer, userId: str
       const { settings } = await getSettingsWithBundleId(userId);
       if (!hasAscCredentials(settings)) return credentialsMissing();
 
-      try {
-        const asc = await createAscClient(settings);
-        const { overrides: overrideResults, results } = await equalizeSubscriptionPrices(asc, subscriptionId, basePricePointId, {
-          startDate,
-          preserveCurrentPrice,
-          overrides,
-        });
+      const jobId = createSubscriptionPriceJob();
 
-        const failed = results.filter((r) => !r.ok).length;
-
-        let availabilityWarning: string | null = null;
-
+      void (async () => {
         try {
-          await configureSubscriptionAvailability(asc, subscriptionId);
-        } catch (err: any) {
-          availabilityWarning = `Prices were set, but syncing territory availability failed: ${formatAscError(err)}. Run configure_app_subscription_availability manually.`;
-          logger.warn("[asc-subscription-prices] Could not auto-sync availability after price equalization", { err });
-        }
+          const asc = await createAscClient(settings);
+          const { equalizations, overrides: overrideResults, results } = await equalizeSubscriptionPrices(
+            asc,
+            subscriptionId,
+            basePricePointId,
+            {
+              startDate,
+              preserveCurrentPrice,
+              overrides,
+              onProgress: (done, total) => updateSubscriptionPriceJobProgress(jobId, { done, total }),
+            },
+          );
 
-        return json({
-          ok: failed === 0,
-          applied: results.length - failed,
-          failed,
-          results,
-          ...(overrideResults.length > 0 ? { overrides: overrideResults } : {}),
-          ...(availabilityWarning ? { availabilityWarning } : {}),
-        });
-      } catch (err: any) {
-        return ascError(err);
+          let availabilityWarning: string | null = null;
+
+          try {
+            await configureSubscriptionAvailability(asc, subscriptionId);
+          } catch (err: any) {
+            availabilityWarning = `Prices were set, but syncing territory availability failed: ${formatAscError(err)}. Run configure_app_subscription_availability manually.`;
+            logger.warn("[asc-subscription-prices] Could not auto-sync availability after price equalization", { err });
+          }
+
+          completeSubscriptionPriceJob(jobId, { equalizations, overrides: overrideResults, results, availabilityWarning });
+        } catch (err: any) {
+          failSubscriptionPriceJob(jobId, formatAscError(err));
+        }
+      })();
+
+      return json({
+        jobId,
+        status: "running",
+        message: "Applying prices in the background to avoid rate limits. Poll get_app_subscription_price_equalization_status with this jobId for the result.",
+      });
+    },
+  );
+
+  // @ts-ignore
+  server.registerTool(
+    "get_app_subscription_price_equalization_status",
+    {
+      description:
+        "Poll the status of a price equalization started by equalize_app_subscription_prices. Returns " +
+        "status: \"running\" with progress (territories applied so far out of the total), or " +
+        "status: \"done\"/\"failed\" with the full per-territory results once finished. Jobs are kept for 1 " +
+        "hour after they finish.",
+      inputSchema: {
+        jobId: z.string().describe("Job ID returned by equalize_app_subscription_prices."),
+      },
+    },
+    async ({ jobId }) => {
+      const job = getSubscriptionPriceJob(jobId);
+
+      if (!job) {
+        return json({ status: "unknown", error: `Job ${jobId} not found or expired.` });
       }
+
+      if (job.status === "running") {
+        return json({ status: "running", progress: job.progress });
+      }
+
+      if (job.status === "failed") {
+        return json({ status: "failed", error: job.error });
+      }
+
+      const results = job.results ?? [];
+      const failed = results.filter((r) => !r.ok).length;
+
+      return json({
+        status: "done",
+        ok: failed === 0,
+        applied: results.length - failed,
+        failed,
+        results,
+        ...(job.overrides && job.overrides.length > 0 ? { overrides: job.overrides } : {}),
+        ...(job.availabilityWarning ? { availabilityWarning: job.availabilityWarning } : {}),
+      });
     },
   );
 
@@ -210,56 +269,26 @@ export function registerAscSubscriptionPriceTools(server: McpServer, userId: str
     "list_app_subscription_prices",
     {
       description:
-        "List the current prices configured for a subscription across all territories. " +
+        "List the current prices configured for a subscription across all territories, automatically paging " +
+        "through every result (not capped at one page) so no territory is silently dropped. Pass territory to " +
+        "filter to a single country instead of fetching everything. " +
         "Each entry includes the price ID (for deletion), territory, currency, customer price, proceeds, price point ID, start date, and whether it is preserved.",
       inputSchema: {
         subscriptionId: z.string().describe("Subscription ID from list_app_subscription_groups."),
+        territory: z
+          .string()
+          .optional()
+          .describe("Optional territory code (e.g. 'USA', 'DEU') to filter to a single country."),
       },
     },
-    async ({ subscriptionId }) => {
+    async ({ subscriptionId, territory }) => {
       const { settings } = await getSettingsWithBundleId(userId);
       if (!hasAscCredentials(settings)) return credentialsMissing();
 
       try {
         const asc = await createAscClient(settings);
-        const { data: resp } = await asc.client.get(`/subscriptions/${subscriptionId}/prices`, {
-          params: {
-            include: "territory,subscriptionPricePoint",
-            "fields[subscriptionPrices]": "startDate,preserved,territory,subscriptionPricePoint",
-            "fields[territories]": "currency",
-            "fields[subscriptionPricePoints]": "customerPrice,proceeds,territory",
-            limit: 200,
-          },
-        });
 
-        const included: any[] = resp.included ?? [];
-        const terrMap = new Map<string, any>(
-          included.filter((i: any) => i.type === "territories").map((t: any) => [t.id, t]),
-        );
-
-        const ppMap = new Map<string, any>(
-          included.filter((i: any) => i.type === "subscriptionPricePoints").map((pp: any) => [pp.id, pp]),
-        );
-
-        return json(
-          (resp.data ?? []).map((p: any) => {
-            const terrId = p.relationships?.territory?.data?.id ?? null;
-            const ppId = p.relationships?.subscriptionPricePoint?.data?.id ?? null;
-            const terr = terrId ? terrMap.get(terrId) : null;
-            const pp = ppId ? ppMap.get(ppId) : null;
-
-            return {
-              id: p.id,
-              territory: terrId,
-              currency: terr?.attributes?.currency ?? null,
-              customerPrice: pp?.attributes?.customerPrice ?? null,
-              proceeds: pp?.attributes?.proceeds ?? null,
-              pricePointId: ppId,
-              startDate: p.attributes?.startDate ?? null,
-              preserved: p.attributes?.preserved ?? false,
-            };
-          }),
-        );
+        return json(await fetchSubscriptionPrices(asc, subscriptionId, { territory }));
       } catch (err: any) {
         return ascError(err);
       }
