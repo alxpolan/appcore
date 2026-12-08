@@ -135,6 +135,14 @@ export function registerAscSubscriptionPriceTools(server: McpServer, userId: str
         "to call create_app_subscription_price once per country. Unlike the web app's 'Smart Pricing' feature, " +
         "this applies Apple's raw equalized price points directly, without any extra per-country multiplier " +
         "adjustment. Use preview_app_subscription_price_equalization first to see the resulting prices. " +
+        "Requests to Apple are throttled and retried automatically to avoid rate limiting, so this can take a " +
+        "while for a subscription with many territories. " +
+        "Use overrides to set specific territories to a different customer price than the raw equalization, " +
+        "instead of calling create_app_subscription_price separately afterwards. Each key is either a " +
+        "territory code (e.g. 'DEU') or a currency code shortcut that applies to every territory sharing that " +
+        "currency (e.g. 'EUR' for all Eurozone territories); the value is the exact customer price string to " +
+        "look up among that subscription's own price points for each matched territory, e.g. " +
+        "{ \"EUR\": \"19.99\", \"GBP\": \"17.99\" }. " +
         "Returns a per-territory ok/error result list — some territories can still fail individually (e.g. " +
         "a required future start date), without blocking the rest.",
       inputSchema: {
@@ -150,17 +158,26 @@ export function registerAscSubscriptionPriceTools(server: McpServer, userId: str
           .describe(
             "If true, existing subscribers keep their current price in each territory and only new subscribers get the new price.",
           ),
+        overrides: z
+          .record(z.string(), z.string())
+          .optional()
+          .describe(
+            "Per-territory or per-currency customer price overrides applied on top of the base equalization, " +
+              "e.g. { \"EUR\": \"19.99\" } to set every Eurozone territory to the price point whose customer " +
+              "price is exactly \"19.99\".",
+          ),
       },
     },
-    async ({ subscriptionId, basePricePointId, startDate, preserveCurrentPrice }) => {
+    async ({ subscriptionId, basePricePointId, startDate, preserveCurrentPrice, overrides }) => {
       const { settings } = await getSettingsWithBundleId(userId);
       if (!hasAscCredentials(settings)) return credentialsMissing();
 
       try {
         const asc = await createAscClient(settings);
-        const { results } = await equalizeSubscriptionPrices(asc, subscriptionId, basePricePointId, {
+        const { overrides: overrideResults, results } = await equalizeSubscriptionPrices(asc, subscriptionId, basePricePointId, {
           startDate,
           preserveCurrentPrice,
+          overrides,
         });
 
         const failed = results.filter((r) => !r.ok).length;
@@ -179,6 +196,7 @@ export function registerAscSubscriptionPriceTools(server: McpServer, userId: str
           applied: results.length - failed,
           failed,
           results,
+          ...(overrideResults.length > 0 ? { overrides: overrideResults } : {}),
           ...(availabilityWarning ? { availabilityWarning } : {}),
         });
       } catch (err: any) {

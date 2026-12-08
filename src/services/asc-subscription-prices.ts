@@ -1,8 +1,13 @@
 import { logger } from "../config";
+import { runConcurrent } from "./utils/concurrency";
 import type { AppStoreConnectClient } from "./appstore-connect";
 
 const USD_TERRITORY = "USA";
-const BULK_APPLY_CONCURRENCY = 4;
+const BULK_APPLY_CONCURRENCY = 2;
+const BULK_APPLY_CHUNK_DELAY_MS = 500;
+const RATE_LIMIT_MAX_RETRIES = 5;
+const RATE_LIMIT_DEFAULT_BACKOFF_MS = 3000;
+const OVERRIDE_LOOKUP_CONCURRENCY = 2;
 
 export interface SubscriptionPriceApplyItem {
   territory: string;
@@ -13,6 +18,24 @@ export interface SubscriptionPriceApplyResult {
   territory: string;
   ok: boolean;
   error?: string;
+}
+
+export interface SubscriptionPriceOverrideResult {
+  key: string;
+  resolvedTerritories: string[];
+  failedTerritories: { territory: string; error: string }[];
+  error?: string;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function rateLimitWaitMs(err: any): number | null {
+  if (typeof err?.ascRetryAfterMs === "number") return err.ascRetryAfterMs;
+  if (/^ASC 429:/.test(err?.message ?? "")) return RATE_LIMIT_DEFAULT_BACKOFF_MS;
+
+  return null;
 }
 
 export interface SubscriptionPrice {
@@ -144,7 +167,7 @@ export async function bulkApplySubscriptionPrices(
 
   const defaultStartDate = opts.startDate ?? daysFromNow(2);
 
-  const postPrice = (item: SubscriptionPriceApplyItem, start: string) =>
+  const postPriceOnce = (item: SubscriptionPriceApplyItem, start: string) =>
     asc.client.post("/subscriptionPrices", {
       data: {
         type: "subscriptionPrices",
@@ -159,6 +182,25 @@ export async function bulkApplySubscriptionPrices(
         },
       },
     });
+
+  const postPrice = async (item: SubscriptionPriceApplyItem, start: string) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await postPriceOnce(item, start);
+
+        return;
+      } catch (err: any) {
+        const waitMs = rateLimitWaitMs(err);
+
+        if (waitMs == null || attempt >= RATE_LIMIT_MAX_RETRIES) throw err;
+
+        logger.warn(
+          `[asc-subscription-prices] rate limited for ${item.territory}, waiting ${waitMs}ms (attempt ${attempt + 1}/${RATE_LIMIT_MAX_RETRIES})`,
+        );
+        await sleep(waitMs);
+      }
+    }
+  };
 
   const results: SubscriptionPriceApplyResult[] = [];
 
@@ -196,17 +238,94 @@ export async function bulkApplySubscriptionPrices(
     );
 
     results.push(...chunkResults);
+
+    if (i + BULK_APPLY_CONCURRENCY < items.length) await sleep(BULK_APPLY_CHUNK_DELAY_MS);
   }
 
   return results;
+}
+
+async function findSubscriptionPricePointByCustomerPrice(
+  asc: AppStoreConnectClient,
+  subscriptionId: string,
+  territory: string,
+  customerPrice: string,
+): Promise<{ id: string; customerPrice: string } | null> {
+  const { data: resp } = await asc.client.get(`/subscriptions/${subscriptionId}/pricePoints`, {
+    params: {
+      "fields[subscriptionPricePoints]": "customerPrice",
+      "filter[territory]": territory,
+      limit: 8000,
+    },
+  });
+
+  const match = (resp.data ?? []).find((pp: any) => pp.attributes?.customerPrice === customerPrice);
+
+  return match ? { id: match.id, customerPrice: match.attributes.customerPrice } : null;
+}
+
+async function applySubscriptionPriceOverrides(
+  asc: AppStoreConnectClient,
+  subscriptionId: string,
+  equalizations: EqualizedPricePoint[],
+  overrides: Record<string, string>,
+  items: Map<string, SubscriptionPriceApplyItem>,
+): Promise<SubscriptionPriceOverrideResult[]> {
+  const overrideResults: SubscriptionPriceOverrideResult[] = [];
+
+  for (const [key, customerPrice] of Object.entries(overrides)) {
+    const upperKey = key.toUpperCase();
+    const isBaseAlias = upperKey === USD_TERRITORY || upperKey === "USD";
+    const byTerritory = isBaseAlias ? [USD_TERRITORY] : equalizations.filter((p) => p.territory === upperKey).map((p) => p.territory!);
+    const byCurrency = equalizations.filter((p) => p.currency === upperKey).map((p) => p.territory!);
+    const matchedTerritories = [...new Set(byTerritory.length > 0 ? byTerritory : byCurrency)];
+
+    if (matchedTerritories.length === 0) {
+      overrideResults.push({
+        key,
+        resolvedTerritories: [],
+        failedTerritories: [],
+        error: `"${key}" doesn't match any territory or currency among this subscription's price points.`,
+      });
+      continue;
+    }
+
+    const resolvedTerritories: string[] = [];
+    const failedTerritories: { territory: string; error: string }[] = [];
+
+    await runConcurrent(matchedTerritories, OVERRIDE_LOOKUP_CONCURRENCY, async (territory) => {
+      try {
+        const point = await findSubscriptionPricePointByCustomerPrice(asc, subscriptionId, territory, customerPrice);
+
+        if (!point) {
+          failedTerritories.push({ territory, error: `No price point with customerPrice "${customerPrice}" in territory ${territory}.` });
+
+          return;
+        }
+
+        items.set(territory, { territory, pricePointId: point.id });
+        resolvedTerritories.push(territory);
+      } catch (err: any) {
+        failedTerritories.push({ territory, error: err?.message ?? "Unknown error" });
+      }
+    });
+
+    overrideResults.push({ key, resolvedTerritories, failedTerritories });
+  }
+
+  return overrideResults;
 }
 
 export async function equalizeSubscriptionPrices(
   asc: AppStoreConnectClient,
   subscriptionId: string,
   basePricePointId: string,
-  opts: { startDate?: string; preserveCurrentPrice?: boolean } = {},
-): Promise<{ equalizations: EqualizedPricePoint[]; results: SubscriptionPriceApplyResult[] }> {
+  opts: { startDate?: string; preserveCurrentPrice?: boolean; overrides?: Record<string, string> } = {},
+): Promise<{
+  equalizations: EqualizedPricePoint[];
+  overrides: SubscriptionPriceOverrideResult[];
+  results: SubscriptionPriceApplyResult[];
+}> {
   const equalizations = await fetchSubscriptionPriceEqualizations(asc, basePricePointId);
 
   const items = new Map<string, SubscriptionPriceApplyItem>();
@@ -219,7 +338,11 @@ export async function equalizeSubscriptionPrices(
 
   items.set(USD_TERRITORY, { territory: USD_TERRITORY, pricePointId: basePricePointId });
 
+  const overrideResults = opts.overrides
+    ? await applySubscriptionPriceOverrides(asc, subscriptionId, equalizations, opts.overrides, items)
+    : [];
+
   const results = await bulkApplySubscriptionPrices(asc, subscriptionId, [...items.values()], opts);
 
-  return { equalizations, results };
+  return { equalizations, overrides: overrideResults, results };
 }
