@@ -666,10 +666,44 @@ export interface AppleAdsAdGroup extends AppleAdsStats {
   startTime: string | null;
   endTime: string | null;
   keywords: AppleAdsKeyword[];
+  targetingDimensions: AppleAdsTargetingDimensionsWire | null;
 }
 
 export interface AppleAdsCampaignDetail {
   adGroups: AppleAdsAdGroup[];
+}
+
+export interface AppleAdsTargetingDimensionsWire {
+  age: { included: { minAge: number; maxAge?: number }[] } | null;
+  gender: { included: ("M" | "F")[] } | null;
+  country: { included: string[] } | null;
+  adminArea: { included: string[] } | null;
+  locality: { included: string[] } | null;
+  deviceClass: { included: ("IPAD" | "IPHONE")[] } | null;
+  daypart: { userTime: { included: number[] } } | null;
+  appDownloaders: { included: string[]; excluded: string[] } | null;
+}
+
+export interface AppleAdsTargetingDimensionsInput {
+  age?: { minAge: number; maxAge?: number }[];
+  gender?: ("M" | "F")[];
+  country?: string[];
+  adminArea?: string[];
+  locality?: string[];
+  deviceClass?: ("IPAD" | "IPHONE")[];
+  daypart?: number[];
+  appDownloadersIncluded?: string[];
+  appDownloadersExcluded?: string[];
+}
+
+export interface AppleAdsAdGroupResource {
+  id: string;
+  name: string;
+  status: string;
+  defaultBidAmount: number | null;
+  cpaGoal: number | null;
+  currency: string | null;
+  targetingDimensions: AppleAdsTargetingDimensionsWire | null;
 }
 
 export interface AppleAdsDailySpendResponse {

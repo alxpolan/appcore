@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { apiPost, useApi } from "../../hooks/useApi";
 import type { AppleAdsAppsResponse } from "../../types";
 import {
@@ -15,6 +15,8 @@ import {
 } from "../../styles";
 import Field from "../settings/Field";
 import { NegativeKeywordDraftEditor, type NegativeDraft } from "./AppleAdsNegativeKeywords";
+import AppleAdsTargetingEditor from "./AppleAdsTargetingEditor";
+import { emptyTargetingDraft, targetingDraftToInput, type TargetingDraft } from "../../utils/appleAdsTargeting";
 
 interface Props {
   defaultCurrency: string;
@@ -47,11 +49,20 @@ interface AdGroupDraft {
   cpaGoal: string;
   keywords: KeywordDraft[];
   negatives: NegativeDraft[];
+  targeting: TargetingDraft;
 }
 
 let nextKey = 1;
 const newKeyword = (): KeywordDraft => ({ key: nextKey++, text: "", matchType: "EXACT", bid: "" });
-const newAdGroup = (): AdGroupDraft => ({ key: nextKey++, name: "", defaultBid: "", cpaGoal: "", keywords: [], negatives: [] });
+const newAdGroup = (): AdGroupDraft => ({
+  key: nextKey++,
+  name: "",
+  defaultBid: "",
+  cpaGoal: "",
+  keywords: [],
+  negatives: [],
+  targeting: emptyTargetingDraft(),
+});
 
 const sectionTitle = `text-[13px] font-semibold ${textPrimary} mb-3`;
 
@@ -74,6 +85,7 @@ export default function AnalyticsAdsCreateCampaign({ defaultCurrency, onClose, o
   const [adGroups, setAdGroups] = useState<AdGroupDraft[]>([newAdGroup()]);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [targetingOpen, setTargetingOpen] = useState<Set<number>>(new Set());
 
   const keywordCount = useMemo(() => adGroups.reduce((n, g) => n + g.keywords.length, 0), [adGroups]);
   const negativeCount = useMemo(
@@ -130,17 +142,22 @@ export default function AnalyticsAdsCreateCampaign({ defaultCurrency, onClose, o
         status: startPaused ? "PAUSED" : "ENABLED",
         ...(startDate ? { startTime: startDate } : {}),
         negativeKeywords: campaignNegatives.map((k) => ({ text: k.text.trim(), matchType: k.matchType })),
-        adGroups: adGroups.map((g) => ({
-          name: g.name.trim(),
-          defaultBidAmount: Number(g.defaultBid),
-          ...(g.cpaGoal.trim() ? { cpaGoal: Number(g.cpaGoal) } : {}),
-          keywords: g.keywords.map((k) => ({
-            text: k.text.trim(),
-            matchType: k.matchType,
-            ...(k.bid.trim() ? { bidAmount: Number(k.bid) } : {}),
-          })),
-          negativeKeywords: g.negatives.map((k) => ({ text: k.text.trim(), matchType: k.matchType })),
-        })),
+        adGroups: adGroups.map((g) => {
+          const targetingDimensions = targetingDraftToInput(g.targeting);
+
+          return {
+            name: g.name.trim(),
+            defaultBidAmount: Number(g.defaultBid),
+            ...(g.cpaGoal.trim() ? { cpaGoal: Number(g.cpaGoal) } : {}),
+            keywords: g.keywords.map((k) => ({
+              text: k.text.trim(),
+              matchType: k.matchType,
+              ...(k.bid.trim() ? { bidAmount: Number(k.bid) } : {}),
+            })),
+            negativeKeywords: g.negatives.map((k) => ({ text: k.text.trim(), matchType: k.matchType })),
+            ...(targetingDimensions ? { targetingDimensions } : {}),
+          };
+        }),
       });
       onCreated();
     } catch (err: any) {
@@ -405,6 +422,31 @@ export default function AnalyticsAdsCreateCampaign({ defaultCurrency, onClose, o
                   items={g.negatives}
                   onChange={(negatives) => patchAdGroup(g.key, { negatives })}
                 />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTargetingOpen((open) => {
+                      const next = new Set(open);
+                      if (next.has(g.key)) next.delete(g.key);
+                      else next.add(g.key);
+                      return next;
+                    })
+                  }
+                  className={`flex items-center gap-1 text-[12px] font-medium ${textPrimary} mt-3 mb-2`}
+                >
+                  {targetingOpen.has(g.key) ? (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  )}
+                  Audience targeting <span className={`font-normal ${textMuted}`}>(optional)</span>
+                </button>
+                {targetingOpen.has(g.key) && (
+                  <AppleAdsTargetingEditor
+                    value={g.targeting}
+                    onChange={(targeting) => patchAdGroup(g.key, { targeting })}
+                  />
+                )}
               </div>
             ))}
           </div>

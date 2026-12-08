@@ -147,9 +147,10 @@ export const summarizeDeleteCampaign = (args: any, text: string): ToolSummary =>
 
 export const summarizeCreateAdGroup = (args: any, text: string): ToolSummary => {
   const created = tryParseJson(text)?.adGroup;
+  const targetingSuffix = args?.targetingDimensions != null ? " with audience targeting" : "";
 
   return {
-    summary: `Created ad group "${args?.name}"${created?.id != null ? ` (${created.id})` : ""} in campaign ${args?.campaignId}`,
+    summary: `Created ad group "${args?.name}"${created?.id != null ? ` (${created.id})` : ""} in campaign ${args?.campaignId}${targetingSuffix}`,
     entityType: "ads_campaign",
     entityId: args?.campaignId != null ? String(args.campaignId) : undefined,
   };
@@ -188,6 +189,11 @@ export const summarizeUpdateAdGroup = (args: any, text: string): ToolSummary => 
       from: prev?.cpaGoal != null ? `${prev.cpaGoal}${suffix}` : null,
       to: `${args.cpaGoal}${suffix}`,
     });
+  }
+
+  if (args?.targetingDimensions != null) {
+    parts.push("audience targeting replaced");
+    changes.push({ label: "Audience targeting", from: null, to: "replaced" });
   }
 
   return {

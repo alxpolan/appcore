@@ -1,8 +1,16 @@
 import { fail, asNonEmptyString, asPositiveNumber } from "./utils/ads-validation";
 import type {
+  AppleAdsTargetingDimensionsInput,
   CreateAppleAdsCampaignInput,
   CreateAppleAdsNegativeKeywordInput,
 } from "./apple-ads-types";
+
+function asTargetingDimensions(value: unknown, field: string): AppleAdsTargetingDimensionsInput | undefined {
+  if (value == null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value)) fail(`${field} must be an object`);
+
+  return value as AppleAdsTargetingDimensionsInput;
+}
 
 const SUPPLY_SOURCES = [
   "APPSTORE_SEARCH_RESULTS",
@@ -102,11 +110,14 @@ export function validateCreateCampaignInput(body: any): CreateAppleAdsCampaignIn
     if (gStatus !== "ENABLED" && gStatus !== "PAUSED") fail(`${label}.status must be "ENABLED" or "PAUSED"`);
     const cpaGoal = asOptionalPositiveNumber(g.cpaGoal, `${label}.cpaGoal`);
 
+    const targetingDimensions = asTargetingDimensions(g.targetingDimensions, `${label}.targetingDimensions`);
+
     return {
       name: asNonEmptyString(g.name, `${label}.name`, 100),
       defaultBidAmount: asPositiveNumber(g.defaultBidAmount, `${label}.defaultBidAmount`),
       ...(cpaGoal != null ? { cpaGoal } : {}),
       status: gStatus,
+      ...(targetingDimensions != null ? { targetingDimensions } : {}),
       keywords: keywordsRaw.map((k: any, j: number) => {
         const kLabel = `${label}.keywords[${j}]`;
         if (!k || typeof k !== "object") fail(`${kLabel} must be an object`);

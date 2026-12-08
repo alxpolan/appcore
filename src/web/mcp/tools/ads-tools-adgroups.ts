@@ -20,6 +20,7 @@ import {
   negativeKeywordSchema,
   registerAdsMutatingTool,
   registerAdsReadTool,
+  targetingDimensionsSchema,
   targetingKeywordSchema,
 } from "./ads-tools-shared";
 import {
@@ -42,7 +43,7 @@ export function registerAppleAdsAdGroupTools(server: McpServer, userId: string) 
     "create_ads_ad_group",
     {
       description:
-        "Create an ad group with optional keywords and negative keywords in an existing Apple Search Ads campaign. " +
+        "Create an ad group with optional keywords, negative keywords and audience targeting in an existing Apple Search Ads campaign. " +
         "Requires team admin rights. Use get_ads_campaign_detail first to see the campaign's current ad groups.",
       inputSchema: {
         campaignId: z.string().describe("Apple Search Ads campaign ID (numeric string, e.g. '2144630640')."),
@@ -68,9 +69,23 @@ export function registerAppleAdsAdGroupTools(server: McpServer, userId: string) 
           .max(500)
           .optional()
           .describe("Negative keywords for the new ad group."),
+        targetingDimensions: targetingDimensionsSchema
+          .optional()
+          .describe("Audience targeting (locations, scheduling, demographics, customer type, devices). Omit to use Apple's device-based default."),
       },
     },
-    async ({ campaignId, name, defaultBidAmount, currency, cpaGoal, status, pricingModel, keywords, negativeKeywords }) => {
+    async ({
+      campaignId,
+      name,
+      defaultBidAmount,
+      currency,
+      cpaGoal,
+      status,
+      pricingModel,
+      keywords,
+      negativeKeywords,
+      targetingDimensions,
+    }) => {
       const base = await getAppleAdsContext(userId);
       if ("error" in base) return textResult(base.error);
 
@@ -87,6 +102,7 @@ export function registerAppleAdsAdGroupTools(server: McpServer, userId: string) 
           defaultBidAmount,
           cpaGoal,
           status,
+          targetingDimensions,
         });
 
         const keywordCount = await createAppleAdsKeywordsBulk(ctx.creds, campaignId, adGroup.id, currency.toUpperCase(), keywords ?? []);
@@ -106,9 +122,10 @@ export function registerAppleAdsAdGroupTools(server: McpServer, userId: string) 
     "update_ads_ad_group",
     {
       description:
-        "Update an Apple Search Ads ad group: default bid, CPA goal, status and/or name. " +
-        "Only the passed fields change. Requires team admin rights. " +
-        "Use get_ads_campaign_detail first to find the ad group ID.",
+        "Update an Apple Search Ads ad group: default bid, CPA goal, status, name and/or audience targeting. " +
+        "Only the passed fields change, EXCEPT targetingDimensions — Apple requires the complete targeting set on every " +
+        "update, so passing it replaces all targeting dimensions at once (anything left out is cleared). " +
+        "Requires team admin rights. Use get_ads_campaign_detail first to find the ad group ID.",
       inputSchema: {
         campaignId: z.string().describe("Apple Search Ads campaign ID (numeric string, e.g. '2144630640')."),
         adGroupId: z.string().describe("Ad group ID (numeric string)."),
@@ -120,9 +137,15 @@ export function registerAppleAdsAdGroupTools(server: McpServer, userId: string) 
           .string()
           .optional()
           .describe("Three-letter currency code, e.g. USD, EUR. Required when setting defaultBidAmount or cpaGoal."),
+        targetingDimensions: targetingDimensionsSchema
+          .optional()
+          .describe(
+            "Audience targeting (locations, scheduling, demographics, customer type, devices). " +
+              "Replaces ALL targeting dimensions at once — omit entirely to leave targeting untouched.",
+          ),
       },
     },
-    async ({ campaignId, adGroupId, name, status, defaultBidAmount, cpaGoal, currency }) => {
+    async ({ campaignId, adGroupId, name, status, defaultBidAmount, cpaGoal, currency, targetingDimensions }) => {
       const base = await getAppleAdsContext(userId);
       if ("error" in base) return textResult(base.error);
 
@@ -140,6 +163,7 @@ export function registerAppleAdsAdGroupTools(server: McpServer, userId: string) 
           defaultBidAmount,
           cpaGoal,
           currency,
+          targetingDimensions,
         });
 
         return jsonResult({ adGroup, previous: previous ?? null });

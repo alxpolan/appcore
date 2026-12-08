@@ -1,8 +1,10 @@
 import axios from "./utils/http";
+import { logger } from "../config";
 import { aggregateDailyStats, type AppleAdsDailyStats } from "./utils/apple-ads-daily";
 import { API_BASE, authedHeaders, fetchAppleAdsAccessToken, throwIfAppleError } from "./apple-ads-auth";
 import type {
   AppleAdsAdGroup,
+  AppleAdsAdGroupResource,
   AppleAdsAdGroupWithKeywords,
   AppleAdsCampaign,
   AppleAdsCredentials,
@@ -483,6 +485,32 @@ export async function listAppleAdsApps(creds: AppleAdsCredentials): Promise<Appl
     });
 }
 
+export async function getAppleAdsAdGroupResource(
+  creds: AppleAdsCredentials,
+  campaignId: string,
+  adGroupId: string,
+): Promise<AppleAdsAdGroupResource> {
+  const accessToken = await fetchAppleAdsAccessToken(creds);
+  const res = await axios.get<any>(`${API_BASE}/campaigns/${campaignId}/adgroups/${adGroupId}`, {
+    headers: authedHeaders(accessToken, creds.orgId),
+  });
+
+  throwIfAppleError(res.data, "ad group lookup");
+  const data = res.data?.data;
+  if (data?.id == null) throw new Error("Apple Search Ads ad group lookup returned no ad group");
+  const bid = data.defaultCpcBid ?? data.defaultBidAmount;
+
+  return {
+    id: String(data.id),
+    name: String(data.name ?? ""),
+    status: String(data.status ?? ""),
+    defaultBidAmount: bid?.amount != null ? Number(bid.amount) : null,
+    cpaGoal: data.cpaGoal?.amount != null ? Number(data.cpaGoal.amount) : null,
+    currency: bid?.currency ?? data.cpaGoal?.currency ?? null,
+    targetingDimensions: data.targetingDimensions ?? null,
+  };
+}
+
 export async function getAppleAdsCampaignDetail(
   creds: AppleAdsCredentials,
   campaignId: string,
@@ -491,9 +519,17 @@ export async function getAppleAdsCampaignDetail(
   const adGroups = await listAppleAdsAdGroups(creds, campaignId, range);
 
   return Promise.all(
-    adGroups.map(async (adGroup) => ({
-      ...adGroup,
-      keywords: await listAppleAdsKeywords(creds, campaignId, adGroup.id, range),
-    })),
+    adGroups.map(async (adGroup) => {
+      const [keywords, resource] = await Promise.all([
+        listAppleAdsKeywords(creds, campaignId, adGroup.id, range),
+        getAppleAdsAdGroupResource(creds, campaignId, adGroup.id).catch((err) => {
+          logger.warn(`[apple-ads] ad group resource lookup failed for ${adGroup.id}`, { err: String(err?.message ?? err) });
+
+          return null;
+        }),
+      ]);
+
+      return { ...adGroup, keywords, targetingDimensions: resource?.targetingDimensions ?? null };
+    }),
   );
 }

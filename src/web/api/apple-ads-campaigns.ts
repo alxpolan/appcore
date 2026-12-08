@@ -7,11 +7,13 @@ import {
   listAppleAdsApps,
   listAppleAdsSearchTerms,
   getAppleAdsCampaignDetail,
+  getAppleAdsAdGroupResource,
   getAppleAdsDailyStats,
   mergeDailyStatsLists,
   resolveAppleAdsRange,
   createAppleAdsCampaignFull,
   validateCreateCampaignInput,
+  updateAppleAdsAdGroup,
   updateAppleAdsCampaignStatus,
   deleteAppleAdsCampaign,
   listTeamAppleAdsOrgs,
@@ -447,5 +449,115 @@ appleAdsCampaignsRouter.get("/campaigns/:campaignId/daily-spend", loadTeamSettin
       body: err?.response?.data,
     });
     res.status(500).json({ error: "Failed to load daily campaign spend from Apple Search Ads" });
+  }
+});
+
+appleAdsCampaignsRouter.get("/campaigns/:campaignId/ad-groups/:adGroupId", loadTeamSettings, async (req, res) => {
+  const s = req.teamSettings;
+
+  if (appleAdsKeyMissing(s)) {
+    res.status(400).json({ error: "Apple Search Ads is not connected" });
+
+    return;
+  }
+
+  try {
+    const adGroup = await getAppleAdsAdGroupResource(
+      await orgCredsForCampaign(req.user!.teamId, appleAdsKeyCreds(s), req.params.campaignId as string),
+      req.params.campaignId as string,
+      req.params.adGroupId as string,
+    );
+
+    res.json({ adGroup });
+  } catch (err: any) {
+    if (err instanceof AppleAdsCampaignNotFoundError) {
+      res.status(404).json({ error: err.message });
+
+      return;
+    }
+
+    logger.error("[apple-ads] ad group lookup error", {
+      err: String(err?.message ?? err),
+      status: err?.response?.status,
+      body: err?.response?.data,
+    });
+
+    const status = err?.response?.status;
+
+    res.status(status && status >= 400 && status < 500 ? 400 : 500).json({ error: appleWriteErrorMessage(err) });
+  }
+});
+
+appleAdsCampaignsRouter.patch("/campaigns/:campaignId/ad-groups/:adGroupId", loadTeamSettings, async (req, res) => {
+  try {
+    if (!(await requireTeamAdmin(req, res))) return;
+    const s = req.teamSettings;
+
+    if (appleAdsKeyMissing(s)) {
+      res.status(400).json({ error: "Apple Search Ads is not connected" });
+
+      return;
+    }
+
+    const creds = await orgCredsForCampaign(
+      req.user!.teamId,
+      appleAdsKeyCreds(s),
+      req.params.campaignId as string,
+    );
+
+    const before = await bestEffort(() => getAppleAdsAdGroupResource(creds, req.params.campaignId as string, req.params.adGroupId as string));
+
+    let updated;
+
+    try {
+      updated = await updateAppleAdsAdGroup(creds, req.params.campaignId as string, req.params.adGroupId as string, {
+        name: req.body?.name,
+        status: req.body?.status,
+        defaultBidAmount: req.body?.defaultBidAmount,
+        cpaGoal: req.body?.cpaGoal,
+        currency: req.body?.currency,
+        targetingDimensions: req.body?.targetingDimensions,
+      });
+    } catch (err: any) {
+      if (err?.response == null) {
+        res.status(400).json({ error: err.message });
+
+        return;
+      }
+
+      throw err;
+    }
+
+    await logActivity({
+      ...webActor(req),
+      source: "web",
+      action: "ads.adgroup.update",
+      entityType: "ads_campaign",
+      entityId: req.params.campaignId as string,
+      summary: `Updated ad group "${updated.name}" (${updated.id}) in campaign ${req.params.campaignId}`,
+      details: {
+        campaignId: req.params.campaignId,
+        adGroupId: updated.id,
+        previous: before ?? null,
+        targetingChanged: req.body?.targetingDimensions != null,
+      },
+    });
+    res.json({ adGroup: updated });
+  } catch (err: any) {
+    if (err instanceof AppleAdsCampaignNotFoundError) {
+      res.status(404).json({ error: err.message });
+
+      return;
+    }
+
+    logger.error("[apple-ads] ad group update error", {
+      err: String(err?.message ?? err),
+      status: err?.response?.status,
+      body: err?.response?.data,
+    });
+
+    const status = err?.response?.status;
+
+    res.status(status && status >= 400 && status < 500 ? 400 : 500).json({ error: appleWriteErrorMessage(err) });
   }
 });

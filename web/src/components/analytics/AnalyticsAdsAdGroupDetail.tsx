@@ -1,10 +1,22 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Ban, Megaphone, MousePointerClick, Download, Tag, Receipt, Percent, CircleDollarSign } from "lucide-react";
+import {
+  ArrowLeft,
+  Ban,
+  Megaphone,
+  MousePointerClick,
+  Download,
+  Settings,
+  Tag,
+  Receipt,
+  Percent,
+  CircleDollarSign,
+} from "lucide-react";
 import { useApi } from "../../hooks/useApi";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useCountryBreakdown } from "../../hooks/useCountryBreakdown";
 import AdGroupKeywordsPanel from "./AdGroupKeywordsPanel";
+import AppleAdsAdGroupSettingsModal from "./AppleAdsAdGroupSettingsModal";
 import AppleAdsMilestoneRows from "./AppleAdsMilestoneRows";
 import AppleAdsNegativesModal, { type NegativesModalTarget } from "./AppleAdsNegativesModal";
 import { StatCard } from "../StatCard";
@@ -43,11 +55,12 @@ export default function AnalyticsAdsAdGroupDetail({ addToast }: Props) {
   );
   const campaign = campaignsData?.campaigns.find((c) => c.id === campaignId) ?? null;
 
-  const { data: detail } = useApi<AppleAdsCampaignDetail>(`/apple-ads/campaigns/${campaignId}/details${query}`, [
-    campaignId,
-    query,
-  ]);
+  const { data: detail, refetch: refetchDetail } = useApi<AppleAdsCampaignDetail>(
+    `/apple-ads/campaigns/${campaignId}/details${query}`,
+    [campaignId, query],
+  );
   const group = detail?.adGroups.find((g) => g.id === adGroupId) ?? null;
+  const [showSettings, setShowSettings] = useState(false);
 
   const { data: revenueData, loading: revenueLoading } = useApi<AppleAdsCampaignRevenue>(
     `/apple-ads/campaign-revenue${query}`,
@@ -116,6 +129,11 @@ export default function AnalyticsAdsAdGroupDetail({ addToast }: Props) {
           </div>
           {campaign && <div className={`text-[12px] ${textMuted} truncate`}>{campaign.name}</div>}
         </div>
+        {group && (
+          <button onClick={() => setShowSettings(true)} className={`${btnSecSm} ml-auto`}>
+            <Settings className="w-3.5 h-3.5" /> {canManageTeam ? "Settings" : "View targeting"}
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2 mb-5">
@@ -316,6 +334,17 @@ export default function AnalyticsAdsAdGroupDetail({ addToast }: Props) {
         onChanged={refetchNegatives}
         onClose={() => setNegativesModal(null)}
       />
+
+      {showSettings && campaignId && adGroupId && (
+        <AppleAdsAdGroupSettingsModal
+          campaignId={campaignId}
+          adGroupId={adGroupId}
+          currency={currency}
+          canEdit={canManageTeam}
+          onUpdated={refetchDetail}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
     </div>
   );
 }

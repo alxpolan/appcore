@@ -68,6 +68,7 @@ export interface AppleAdsKeyword extends AppleAdsStats {
 
 export interface AppleAdsAdGroupWithKeywords extends AppleAdsAdGroup {
   keywords: AppleAdsKeyword[];
+  targetingDimensions: Record<string, unknown> | null;
 }
 
 export interface AppleAdsSearchTerm extends AppleAdsStats {
@@ -131,6 +132,33 @@ export interface AppleAdsNegativeKeyword {
   status: string | null;
 }
 
+export interface AppleAdsAgeRangeInput {
+  minAge: number;
+  maxAge?: number;
+}
+
+export interface AppleAdsAdGroupResource {
+  id: string;
+  name: string;
+  status: string;
+  defaultBidAmount: number | null;
+  cpaGoal: number | null;
+  currency: string | null;
+  targetingDimensions: Record<string, unknown> | null;
+}
+
+export interface AppleAdsTargetingDimensionsInput {
+  age?: AppleAdsAgeRangeInput[];
+  gender?: ("M" | "F")[];
+  country?: string[];
+  adminArea?: string[];
+  locality?: string[];
+  deviceClass?: ("IPAD" | "IPHONE")[];
+  daypart?: number[];
+  appDownloadersIncluded?: string[];
+  appDownloadersExcluded?: string[];
+}
+
 export interface CreateAppleAdsAdGroupInput {
   name: string;
   defaultBidAmount: number;
@@ -138,6 +166,7 @@ export interface CreateAppleAdsAdGroupInput {
   status?: "ENABLED" | "PAUSED";
   keywords?: CreateAppleAdsKeywordInput[];
   negativeKeywords?: CreateAppleAdsNegativeKeywordInput[];
+  targetingDimensions?: AppleAdsTargetingDimensionsInput;
 }
 
 export interface CreateAppleAdsCampaignInput {
@@ -177,6 +206,7 @@ export interface UpdateAppleAdsAdGroupInput {
   defaultBidAmount?: number;
   cpaGoal?: number;
   currency?: string;
+  targetingDimensions?: AppleAdsTargetingDimensionsInput;
 }
 
 export interface UpdateAppleAdsKeywordInput {

@@ -135,7 +135,7 @@ export function registerAppleAdsCampaignTools(server: McpServer, userId: string)
     "get_ads_campaign_detail",
     {
       description:
-        "Get ad groups with keywords, bids and performance stats for one Apple Search Ads campaign. " +
+        "Get ad groups with keywords, bids, audience targeting and performance stats for one Apple Search Ads campaign. " +
         "Use list_ads_campaigns first to find the campaign ID.",
       inputSchema: {
         campaignId: z.string().describe("Apple Search Ads campaign ID (numeric string, e.g. '2144630640')."),

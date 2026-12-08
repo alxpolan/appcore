@@ -1,6 +1,14 @@
 import axios from "./utils/http";
-import { API_BASE, authedHeaders, fetchAppleAdsAccessToken, money, throwIfAppleError, toAppleAdsDateTime } from "./apple-ads-auth";
+import {
+  API_BASE,
+  authedHeaders,
+  fetchAppleAdsAccessToken,
+  money,
+  throwIfAppleError,
+  toAppleAdsDateTime,
+} from "./apple-ads-auth";
 import { listAppleAdsKeywords } from "./apple-ads-reports";
+import { buildAppleAdsTargetingDimensions } from "./apple-ads-writes-targeting";
 import type {
   AppleAdsCredentials,
   AppleAdsNegativeKeyword,
@@ -62,6 +70,9 @@ export async function createAppleAdsAdGroup(
       pricingModel,
       status: input.status ?? "ENABLED",
       startTime: startTime ?? toAppleAdsDateTime(new Date().toISOString().slice(0, 10)),
+      ...(input.targetingDimensions
+        ? { targetingDimensions: buildAppleAdsTargetingDimensions(input.targetingDimensions) }
+        : {}),
     },
     { headers: authedHeaders(accessToken, creds.orgId) },
   );
@@ -148,12 +159,17 @@ export async function updateAppleAdsCampaign(
   }
 
   if (input.status != null) {
-    if (input.status !== "ENABLED" && input.status !== "PAUSED") throw new Error('status must be "ENABLED" or "PAUSED"');
+    if (input.status !== "ENABLED" && input.status !== "PAUSED")
+      throw new Error('status must be "ENABLED" or "PAUSED"');
     patch.status = input.status;
   }
 
   if (input.dailyBudgetAmount != null) {
-    if (typeof input.dailyBudgetAmount !== "number" || !Number.isFinite(input.dailyBudgetAmount) || input.dailyBudgetAmount <= 0) {
+    if (
+      typeof input.dailyBudgetAmount !== "number" ||
+      !Number.isFinite(input.dailyBudgetAmount) ||
+      input.dailyBudgetAmount <= 0
+    ) {
       throw new Error("dailyBudgetAmount must be a number greater than 0");
     }
 
@@ -179,9 +195,13 @@ export async function updateAppleAdsCampaign(
   if (Object.keys(patch).length === 0) throw new Error("Nothing to update: pass at least one field");
 
   const accessToken = await fetchAppleAdsAccessToken(creds);
-  const res = await axios.put<any>(`${API_BASE}/campaigns/${campaignId}`, { campaign: patch }, {
-    headers: authedHeaders(accessToken, creds.orgId),
-  });
+  const res = await axios.put<any>(
+    `${API_BASE}/campaigns/${campaignId}`,
+    { campaign: patch },
+    {
+      headers: authedHeaders(accessToken, creds.orgId),
+    },
+  );
 
   throwIfAppleError(res.data, "campaign update");
   const updated = res.data?.data;
@@ -190,7 +210,11 @@ export async function updateAppleAdsCampaign(
   return { id: String(updated.id), name: String(updated.name ?? ""), status: String(updated.status ?? "") };
 }
 
-function asUpdateMoney(amount: number | undefined, currency: string | undefined, field: string): { amount: string; currency: string } | undefined {
+function asUpdateMoney(
+  amount: number | undefined,
+  currency: string | undefined,
+  field: string,
+): { amount: string; currency: string } | undefined {
   if (amount == null) return undefined;
 
   if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
@@ -220,7 +244,8 @@ export async function updateAppleAdsAdGroup(
   }
 
   if (input.status != null) {
-    if (input.status !== "ENABLED" && input.status !== "PAUSED") throw new Error('status must be "ENABLED" or "PAUSED"');
+    if (input.status !== "ENABLED" && input.status !== "PAUSED")
+      throw new Error('status must be "ENABLED" or "PAUSED"');
     patch.status = input.status;
   }
 
@@ -229,6 +254,10 @@ export async function updateAppleAdsAdGroup(
 
   const cpaGoal = asUpdateMoney(input.cpaGoal, input.currency, "cpaGoal");
   if (cpaGoal) patch.cpaGoal = cpaGoal;
+
+  if (input.targetingDimensions != null) {
+    patch.targetingDimensions = buildAppleAdsTargetingDimensions(input.targetingDimensions);
+  }
 
   if (Object.keys(patch).length === 0) throw new Error("Nothing to update: pass at least one field");
 
@@ -278,7 +307,8 @@ export async function updateAppleAdsKeywords(
   if (updates.length === 0) return [];
   if (updates.length > 500) throw new Error("At most 500 keywords can be updated at once");
   for (const u of updates) {
-    if (u.bidAmount == null && u.status == null) throw new Error(`Keyword ${u.keywordId}: pass bidAmount and/or status`);
+    if (u.bidAmount == null && u.status == null)
+      throw new Error(`Keyword ${u.keywordId}: pass bidAmount and/or status`);
 
     if (u.bidAmount != null && (typeof u.bidAmount !== "number" || !Number.isFinite(u.bidAmount) || u.bidAmount <= 0)) {
       throw new Error(`Keyword ${u.keywordId}: bidAmount must be a number greater than 0`);
