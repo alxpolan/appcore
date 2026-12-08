@@ -56,7 +56,11 @@ export function registerBuildTools(server: McpServer, userId: string) {
   server.registerTool(
     "get_build_logs",
     {
-      description: "Get the full log output for one binary build job. Use list_builds first to find the job ID.",
+      description:
+        "Get the full log output for one binary build job. Use list_builds first to find the job ID. " +
+        "This pipeline has no live/incremental logging — logs is always empty while the job is PENDING or " +
+        "RUNNING and only fills in once it finishes (COMPLETED or FAILED), so don't treat an empty result as " +
+        "a sign the build is stuck.",
       inputSchema: {
         bundleId: z.string().optional().describe("App bundle ID. Uses the user's default app if omitted."),
         jobId: z.string().describe("Build job ID, from list_builds."),
@@ -78,6 +82,15 @@ export function registerBuildTools(server: McpServer, userId: string) {
         logs: job.logs ? JSON.parse(job.logs) : [],
         errors: job.errors ? JSON.parse(job.errors) : [],
         errorSummary: job.errorSummary,
+        ...(job.status === "PENDING" || job.status === "RUNNING"
+          ? {
+              note:
+                "This build pipeline has no live/incremental logging — logs is always empty while status is " +
+                "PENDING or RUNNING, and only gets filled in once the whole remote build finishes (status " +
+                "COMPLETED or FAILED). An empty logs array here does not mean the build is stuck; poll " +
+                "list_builds again later to check status.",
+            }
+          : {}),
       });
     },
   );

@@ -10,6 +10,7 @@ import { registerAscReviewAnswersTools } from "./tools/asc-review-answers-tools"
 import { registerAscReviewAttachmentTools } from "./tools/asc-review-attachments-tools";
 import { registerAscPrivacyTools } from "./tools/asc-privacy-tools";
 import { registerAscProductTools } from "./tools/asc-product-tools";
+import { registerAscIapReviewTools } from "./tools/asc-iap-review-tools";
 import { registerAscAppAvailabilityTools } from "./tools/asc-app-availability-tools";
 import { registerAscAppPriceTools } from "./tools/asc-app-price-tools";
 import { registerAscGameCenterTools } from "./tools/asc-gamecenter-tools";
@@ -41,6 +42,7 @@ export function createMcpServer(userId: string): McpServer {
   registerAscReviewAttachmentTools(server, userId);
   registerAscPrivacyTools(server, userId);
   registerAscProductTools(server, userId);
+  registerAscIapReviewTools(server, userId);
   registerAscAppAvailabilityTools(server, userId);
   registerAscAppPriceTools(server, userId);
   registerAscGameCenterTools(server, userId);

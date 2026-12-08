@@ -3,6 +3,7 @@ import { z } from "zod/v3";
 import { logger, prisma } from "../../../config";
 import { fetchLatestCommit } from "../../../services/github";
 import { runScreenshotGeneration } from "../../../services/generate-screenshots";
+import { getJobLogBuffer } from "../../../services/log-bus";
 import {
   jsonResult,
   registerMutatingTool,
@@ -56,8 +57,9 @@ export function registerScreenshotPipelineTools(server: McpServer, userId: strin
     "get_screenshot_generation_logs",
     {
       description:
-        "Get the full log output for one screenshot capture/generation job. Use list_screenshot_generation_jobs " +
-        "first to find the job ID.",
+        "Get the log output for one screenshot capture/generation job, including lines emitted so far while it's " +
+        "still RUNNING (not just the final log once it finishes). Use list_screenshot_generation_jobs first to " +
+        "find the job ID.",
       inputSchema: {
         bundleId: z.string().optional().describe("App bundle ID. Uses the user's default app if omitted."),
         jobId: z.string().describe("Screenshot generation job ID, from list_screenshot_generation_jobs."),
@@ -74,7 +76,22 @@ export function registerScreenshotPipelineTools(server: McpServer, userId: strin
 
       if (!job) return textResult(`Screenshot generation job ${jobId} not found for this app.`);
 
-      return jsonResult({ status: job.status, logs: job.logs ? JSON.parse(job.logs) : [], error: job.error });
+      if (job.status === "COMPLETED" || job.status === "FAILED") {
+        return jsonResult({ status: job.status, logs: job.logs ? JSON.parse(job.logs) : [], error: job.error });
+      }
+
+      const buffer = getJobLogBuffer(jobId);
+
+      if (!buffer) {
+        return jsonResult({
+          status: job.status,
+          logs: [],
+          error: job.error,
+          note: "No live log buffer yet for this job — it may not have started producing output, or the server restarted since it began. Poll again shortly.",
+        });
+      }
+
+      return jsonResult({ status: job.status, logs: buffer.logs, error: job.error, live: !buffer.done });
     },
   );
 
