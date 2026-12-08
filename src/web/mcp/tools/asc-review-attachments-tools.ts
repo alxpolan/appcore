@@ -77,7 +77,7 @@ async function resolveReviewDetailId(
   const detail = await asc.getReviewDetail(versionId);
 
   if (!detail) {
-    throw new Error("No App Review detail exists yet - save reviewer info first");
+    throw new Error("No App Review detail exists yet — call update_app_review_contact first.");
   }
 
   return detail.id;
@@ -132,7 +132,8 @@ export function registerAscReviewAttachmentTools(server: McpServer, userId: stri
         "or JPEG files), PUT the file bytes to its uploadUrl, then pass the returned uploadId here. fileUrl is " +
         "a public http(s) URL fetched server-side, as an alternative when the file is already hosted somewhere. " +
         "The file is uploaded through Apple's upload operations and confirmed automatically. " +
-        "Takes a bundleId and uses the currently editable version; reviewer info must exist.",
+        "Takes a bundleId and uses the currently editable version; a review contact must already exist for it " +
+        "(call update_app_review_contact first if this fails with 'No App Review detail exists yet').",
       inputSchema: {
         bundleId: z.string().describe("App bundle ID (e.g. 'com.example.myapp')."),
         uploadId: z
