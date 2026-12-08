@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { prisma, getEffectiveSettings } from "../../../config";
+import { decryptNullable } from "../../../config/encryption";
 import { logActivity } from "../../../services/activity-log";
 
 type EffectiveSettings = Awaited<ReturnType<typeof getEffectiveSettings>>;
@@ -72,6 +73,21 @@ export async function verifyMcpAppAccessById(userId: string, appId: string) {
   if (allowed && !allowed.includes(app.id)) return null;
 
   return app;
+}
+
+export async function resolveGithubAccessToken(app: {
+  teamId: string | null;
+  githubRepoFullName: string | null;
+}): Promise<string | { error: string }> {
+  if (!app.githubRepoFullName) return { error: "No GitHub repo linked for this app." };
+  if (!app.teamId) return { error: "App has no team." };
+
+  const settings = await prisma.teamSettings.findUnique({ where: { teamId: app.teamId } });
+  const token = decryptNullable(settings?.githubAccessToken);
+
+  if (!token) return { error: "No GitHub access token configured for this team." };
+
+  return token;
 }
 
 export async function getSettingsWithBundleId(userId: string, bundleId?: string) {

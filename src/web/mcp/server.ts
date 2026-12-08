@@ -19,6 +19,8 @@ import { registerCppTools } from "./tools/cpp-tools";
 import { registerPostHogTools } from "./tools/posthog-tools";
 import { registerPaywallTimingTools } from "./tools/paywall-timing-tools";
 import { registerOptimizationLogTools } from "./tools/optimization-log-tools";
+import { registerBuildTools } from "./tools/build-tools";
+import { registerScreenshotPipelineTools } from "./tools/screenshot-pipeline-tools";
 
 export function createMcpServer(userId: string): McpServer {
   const server = withDefaultToolAnnotations(
@@ -47,6 +49,8 @@ export function createMcpServer(userId: string): McpServer {
   registerPostHogTools(server, userId);
   registerPaywallTimingTools(server, userId);
   registerOptimizationLogTools(server, userId);
+  registerBuildTools(server, userId);
+  registerScreenshotPipelineTools(server, userId);
 
   return server;
 }

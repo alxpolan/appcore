@@ -233,6 +233,48 @@ export function verifyWebhookSignature(payload: string | Buffer, signature: stri
   return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
 }
 
+export interface LatestCommit {
+  commitSha: string;
+  branch: string;
+}
+
+export async function fetchLatestCommit(accessToken: string, repoFullName: string, branch?: string | null): Promise<LatestCommit> {
+  const headers = { Authorization: `Bearer ${accessToken}`, Accept: "application/vnd.github+json" };
+
+  type GitRef = { ref: string; object: { sha: string } };
+
+  if (branch) {
+    const { data: ref } = await axios.get<GitRef>(
+      `${GITHUB_API}/repos/${repoFullName}/git/ref/heads/${encodeURIComponent(branch)}`,
+      { headers },
+    );
+
+    if (!ref.object || typeof ref.object.sha !== "string" || ref.object.sha.length === 0) {
+      throw new Error(`GitHub API response for git/ref/heads/${branch} is missing required field object.sha`);
+    }
+
+    return { commitSha: ref.object.sha, branch };
+  }
+
+  const { data } = await axios.get<GitRef[]>(`${GITHUB_API}/repos/${repoFullName}/git/refs/heads`, { headers });
+
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new Error(`GitHub API response for git/refs/heads on ${repoFullName} contains no refs`);
+  }
+
+  const ref = data[0];
+
+  if (!ref.object || typeof ref.object.sha !== "string" || ref.object.sha.length === 0) {
+    throw new Error("GitHub API response for git/refs/heads is missing required field object.sha");
+  }
+
+  if (typeof ref.ref !== "string" || ref.ref.length === 0) {
+    throw new Error("GitHub API response for git/refs/heads is missing required field ref");
+  }
+
+  return { commitSha: ref.object.sha, branch: ref.ref.replace("refs/heads/", "") };
+}
+
 export async function linkRepoToApp(
   userId: string,
   appId: string,

@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import cookie from "cookie";
 import { logger, prisma } from "../../config";
 import { requireAuth, loadTeamRole, requireWriteRole } from "../auth";
-import { verifyWebhookSignature, type GitHubWebhookPayload } from "../../services/github";
+import { fetchLatestCommit, verifyWebhookSignature, type GitHubWebhookPayload } from "../../services/github";
 
 const writeAuth = [requireAuth, loadTeamRole, requireWriteRole];
 import { verifyAppOwnership, verifyToken } from "../auth";
@@ -307,41 +307,6 @@ async function getAppAndToken(appId: string, res: Response) {
   return { app, token };
 }
 
-async function fetchLatestCommit(repoFullName: string, token: string, branch?: string | null) {
-  const headers = {
-    Authorization: `Bearer ${token}`,
-    Accept: "application/vnd.github+json",
-  };
-
-  const get = async <T>(url: string): Promise<T> => {
-    const r = await fetch(url, { headers });
-    if (!r.ok) throw new Error(`GitHub API Error: ${r.status}`);
-
-    return r.json() as Promise<T>;
-  };
-
-  type GitRef = { ref: string; object: { sha: string } };
-
-  if (branch) {
-    const ref = await get<GitRef>(`https://api.github.com/repos/${repoFullName}/git/ref/heads/${encodeURIComponent(branch)}`);
-    if (!ref.object || typeof ref.object.sha !== "string" || ref.object.sha.length === 0) throw new Error(`GitHub API response for git/ref/heads/${branch} is missing required field object.sha`);
-
-    return { commitSha: ref.object.sha, branch };
-  }
-
-  const data = await get<GitRef[]>(`https://api.github.com/repos/${repoFullName}/git/refs/heads`);
-  if (!Array.isArray(data) || data.length === 0) throw new Error(`GitHub API response for git/refs/heads on ${repoFullName} contains no refs`);
-
-  const ref = data[0];
-  if (!ref.object || typeof ref.object.sha !== "string" || ref.object.sha.length === 0) throw new Error("GitHub API response for git/refs/heads is missing required field object.sha");
-  if (typeof ref.ref !== "string" || ref.ref.length === 0) throw new Error("GitHub API response for git/refs/heads is missing required field ref");
-
-  return {
-    commitSha: ref.object.sha,
-    branch: ref.ref.replace("refs/heads/", ""),
-  };
-}
-
 githubRouter.post("/screenshots/trigger/:appId", requireAuth, async (req: Request, res: Response) => {
   try {
     const owned = await verifyAppOwnership(req, res, req.params.appId as string);
@@ -350,7 +315,7 @@ githubRouter.post("/screenshots/trigger/:appId", requireAuth, async (req: Reques
     const ctx = await getAppAndToken(req.params.appId as string, res);
     if (!ctx) return;
 
-    const { commitSha, branch } = await fetchLatestCommit(ctx.app.githubRepoFullName!, ctx.token, ctx.app.githubBranch);
+    const { commitSha, branch } = await fetchLatestCommit(ctx.token, ctx.app.githubRepoFullName!, ctx.app.githubBranch);
     const job = await prisma.screenshotJob.create({
       data: {
         appId: ctx.app.id,
@@ -376,7 +341,7 @@ githubRouter.post("/builds/trigger/:appId", requireAuth, async (req: Request, re
 
     const ctx = await getAppAndToken(req.params.appId as string, res);
     if (!ctx) return;
-    const { commitSha, branch } = await fetchLatestCommit(ctx.app.githubRepoFullName!, ctx.token, ctx.app.githubBranch);
+    const { commitSha, branch } = await fetchLatestCommit(ctx.token, ctx.app.githubRepoFullName!, ctx.app.githubBranch);
 
     runBuildJob(ctx.app.id, {
       repoUrl: `https://github.com/${ctx.app.githubRepoFullName}.git`,
