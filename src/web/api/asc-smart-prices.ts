@@ -1,6 +1,6 @@
-import { logger } from "../../config";
 import { toReviewScreenshot, uploadReviewScreenshot } from "../../services/asc-review-screenshots";
 import {
+  bulkApplySubscriptionPrices,
   fetchSubscriptionPrices,
   fetchSubscriptionPriceEqualizations,
 } from "../../services/asc-subscription-prices";
@@ -80,79 +80,13 @@ ascRouter.post(
       return;
     }
 
-    const daysFromNow = (n: number) => {
-      const d = new Date();
-
-      d.setUTCDate(d.getUTCDate() + n);
-
-      return d.toISOString().slice(0, 10);
-    };
-
-    const defaultStartDate = startDate ?? daysFromNow(2);
-
     const asc = await ascClientForUser(req.user!.userId);
-
-    const postPrice = (item: { territory?: string; pricePointId?: string }, start: string) =>
-      asc.client.post("/subscriptionPrices", {
-        data: {
-          type: "subscriptionPrices",
-          attributes: {
-            startDate: start,
-            ...(preserveCurrentPrice !== undefined ? { preserveCurrentPrice } : {}),
-          },
-          relationships: {
-            subscription: { data: { type: "subscriptions", id: subscriptionId } },
-            subscriptionPricePoint: { data: { type: "subscriptionPricePoints", id: item.pricePointId! } },
-            territory: { data: { type: "territories", id: item.territory! } },
-          },
-        },
-      });
-
-    const results: Array<{ territory: string; ok: boolean; error?: string }> = [];
-    const CONCURRENCY = 4;
-    for (let i = 0; i < items.length; i += CONCURRENCY) {
-      const chunk = items.slice(i, i + CONCURRENCY);
-      const chunkResults = await Promise.all(
-        chunk.map(async (item) => {
-          try {
-            await postPrice(item, defaultStartDate);
-
-            return { territory: item.territory!, ok: true };
-          } catch (err: any) {
-            const detail = err?.response?.data?.errors?.[0]?.detail ?? err?.message ?? "Unknown error";
-            const requiredDate = /on or after (\d{4}-\d{2}-\d{2})/.exec(detail)?.[1];
-
-            if (requiredDate && requiredDate !== defaultStartDate) {
-              try {
-                await postPrice(item, requiredDate);
-
-                return { territory: item.territory!, ok: true };
-              } catch (retryErr: any) {
-                const retryDetail =
-                  retryErr?.response?.data?.errors?.[0]?.detail ?? retryErr?.message ?? "Unknown error";
-
-                logger.error(
-                  `ASC bulkCreateSubscriptionPrices retry failed for ${item.territory}`,
-                  retryErr?.response?.data?.errors ?? retryErr,
-                );
-
-                return { territory: item.territory!, ok: false, error: retryDetail };
-              }
-            }
-
-            logger.error(
-              `ASC bulkCreateSubscriptionPrices failed for ${item.territory}`,
-              err?.response?.data?.errors ?? err,
-            );
-
-            return { territory: item.territory!, ok: false, error: detail };
-          }
-        }),
-      );
-
-      results.push(...chunkResults);
-    }
-
+    const results = await bulkApplySubscriptionPrices(
+      asc,
+      subscriptionId,
+      items as Array<{ territory: string; pricePointId: string }>,
+      { startDate, preserveCurrentPrice },
+    );
     const failed = results.filter((r) => !r.ok).length;
 
     res.json({ ok: failed === 0, applied: results.length - failed, failed, results });

@@ -1,6 +1,19 @@
+import { logger } from "../config";
 import type { AppStoreConnectClient } from "./appstore-connect";
 
 const USD_TERRITORY = "USA";
+const BULK_APPLY_CONCURRENCY = 4;
+
+export interface SubscriptionPriceApplyItem {
+  territory: string;
+  pricePointId: string;
+}
+
+export interface SubscriptionPriceApplyResult {
+  territory: string;
+  ok: boolean;
+  error?: string;
+}
 
 export interface SubscriptionPrice {
   id: string;
@@ -113,4 +126,100 @@ export async function fetchSubscriptionPrices(asc: AppStoreConnectClient, subscr
     ...p,
     proceedsUsd: p.territory === USD_TERRITORY ? p.proceeds : (p.pricePointId ? usdByPricePointId.get(p.pricePointId) ?? null : null),
   }));
+}
+
+export async function bulkApplySubscriptionPrices(
+  asc: AppStoreConnectClient,
+  subscriptionId: string,
+  items: SubscriptionPriceApplyItem[],
+  opts: { startDate?: string; preserveCurrentPrice?: boolean } = {},
+): Promise<SubscriptionPriceApplyResult[]> {
+  const daysFromNow = (n: number) => {
+    const d = new Date();
+
+    d.setUTCDate(d.getUTCDate() + n);
+
+    return d.toISOString().slice(0, 10);
+  };
+
+  const defaultStartDate = opts.startDate ?? daysFromNow(2);
+
+  const postPrice = (item: SubscriptionPriceApplyItem, start: string) =>
+    asc.client.post("/subscriptionPrices", {
+      data: {
+        type: "subscriptionPrices",
+        attributes: {
+          startDate: start,
+          ...(opts.preserveCurrentPrice !== undefined ? { preserveCurrentPrice: opts.preserveCurrentPrice } : {}),
+        },
+        relationships: {
+          subscription: { data: { type: "subscriptions", id: subscriptionId } },
+          subscriptionPricePoint: { data: { type: "subscriptionPricePoints", id: item.pricePointId } },
+          territory: { data: { type: "territories", id: item.territory } },
+        },
+      },
+    });
+
+  const results: SubscriptionPriceApplyResult[] = [];
+
+  for (let i = 0; i < items.length; i += BULK_APPLY_CONCURRENCY) {
+    const chunk = items.slice(i, i + BULK_APPLY_CONCURRENCY);
+    const chunkResults = await Promise.all(
+      chunk.map(async (item) => {
+        try {
+          await postPrice(item, defaultStartDate);
+
+          return { territory: item.territory, ok: true };
+        } catch (err: any) {
+          const detail = err?.response?.data?.errors?.[0]?.detail ?? err?.message ?? "Unknown error";
+          const requiredDate = /on or after (\d{4}-\d{2}-\d{2})/.exec(detail)?.[1];
+
+          if (requiredDate && requiredDate !== defaultStartDate) {
+            try {
+              await postPrice(item, requiredDate);
+
+              return { territory: item.territory, ok: true };
+            } catch (retryErr: any) {
+              const retryDetail = retryErr?.response?.data?.errors?.[0]?.detail ?? retryErr?.message ?? "Unknown error";
+
+              logger.error(`[asc-subscription-prices] bulk apply retry failed for ${item.territory}`, retryErr?.response?.data?.errors ?? retryErr);
+
+              return { territory: item.territory, ok: false, error: retryDetail };
+            }
+          }
+
+          logger.error(`[asc-subscription-prices] bulk apply failed for ${item.territory}`, err?.response?.data?.errors ?? err);
+
+          return { territory: item.territory, ok: false, error: detail };
+        }
+      }),
+    );
+
+    results.push(...chunkResults);
+  }
+
+  return results;
+}
+
+export async function equalizeSubscriptionPrices(
+  asc: AppStoreConnectClient,
+  subscriptionId: string,
+  basePricePointId: string,
+  opts: { startDate?: string; preserveCurrentPrice?: boolean } = {},
+): Promise<{ equalizations: EqualizedPricePoint[]; results: SubscriptionPriceApplyResult[] }> {
+  const equalizations = await fetchSubscriptionPriceEqualizations(asc, basePricePointId);
+
+  const items = new Map<string, SubscriptionPriceApplyItem>();
+
+  for (const point of equalizations) {
+    if (!point.territory) continue;
+
+    items.set(point.territory, { territory: point.territory, pricePointId: point.id });
+  }
+
+  items.set(USD_TERRITORY, { territory: USD_TERRITORY, pricePointId: basePricePointId });
+
+  const results = await bulkApplySubscriptionPrices(asc, subscriptionId, [...items.values()], opts);
+
+  return { equalizations, results };
 }

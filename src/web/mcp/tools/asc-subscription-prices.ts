@@ -3,6 +3,10 @@ import { z } from "zod";
 import { logger } from "../../../config";
 import { configureSubscriptionAvailability } from "../../../services/asc-subscription-availability";
 import {
+  equalizeSubscriptionPrices,
+  fetchSubscriptionPriceEqualizations,
+} from "../../../services/asc-subscription-prices";
+import {
   createAscClient,
   formatAscError,
   getSettingsWithBundleId,
@@ -96,6 +100,95 @@ export function registerAscSubscriptionPriceTools(server: McpServer, userId: str
 
   // @ts-ignore
   server.registerTool(
+    "preview_app_subscription_price_equalization",
+    {
+      description:
+        "Preview the Apple-equalized local price for every territory that a given base (normally USA) price " +
+        "point would produce, before applying it with equalize_app_subscription_prices — the same calculation " +
+        "App Store Connect's own web UI shows when you pick a starting price for a subscription. " +
+        "Use list_app_subscription_price_points first to find a USA price point ID.",
+      inputSchema: {
+        pricePointId: z.string().describe("Base price point ID from list_app_subscription_price_points."),
+      },
+    },
+    async ({ pricePointId }) => {
+      const { settings } = await getSettingsWithBundleId(userId);
+      if (!hasAscCredentials(settings)) return credentialsMissing();
+
+      try {
+        const asc = await createAscClient(settings);
+
+        return json(await fetchSubscriptionPriceEqualizations(asc, pricePointId));
+      } catch (err: any) {
+        return ascError(err);
+      }
+    },
+  );
+
+  // @ts-ignore
+  server.registerTool(
+    "equalize_app_subscription_prices",
+    {
+      description:
+        "Set a subscription's price for EVERY territory in one call, the way a human does in App Store Connect: " +
+        "pick one base (normally USA) price point and let Apple's own equalization data set the rest — no need " +
+        "to call create_app_subscription_price once per country. Unlike the web app's 'Smart Pricing' feature, " +
+        "this applies Apple's raw equalized price points directly, without any extra per-country multiplier " +
+        "adjustment. Use preview_app_subscription_price_equalization first to see the resulting prices. " +
+        "Returns a per-territory ok/error result list — some territories can still fail individually (e.g. " +
+        "a required future start date), without blocking the rest.",
+      inputSchema: {
+        subscriptionId: z.string().describe("Subscription ID from list_app_subscription_groups."),
+        basePricePointId: z.string().describe("Base price point ID from list_app_subscription_price_points, for USA."),
+        startDate: z
+          .string()
+          .optional()
+          .describe("ISO 8601 date when the new prices take effect. Apple may require a specific future date per territory; failed territories report that in their error."),
+        preserveCurrentPrice: z
+          .boolean()
+          .optional()
+          .describe(
+            "If true, existing subscribers keep their current price in each territory and only new subscribers get the new price.",
+          ),
+      },
+    },
+    async ({ subscriptionId, basePricePointId, startDate, preserveCurrentPrice }) => {
+      const { settings } = await getSettingsWithBundleId(userId);
+      if (!hasAscCredentials(settings)) return credentialsMissing();
+
+      try {
+        const asc = await createAscClient(settings);
+        const { results } = await equalizeSubscriptionPrices(asc, subscriptionId, basePricePointId, {
+          startDate,
+          preserveCurrentPrice,
+        });
+
+        const failed = results.filter((r) => !r.ok).length;
+
+        let availabilityWarning: string | null = null;
+
+        try {
+          await configureSubscriptionAvailability(asc, subscriptionId);
+        } catch (err: any) {
+          availabilityWarning = `Prices were set, but syncing territory availability failed: ${formatAscError(err)}. Run configure_app_subscription_availability manually.`;
+          logger.warn("[asc-subscription-prices] Could not auto-sync availability after price equalization", { err });
+        }
+
+        return json({
+          ok: failed === 0,
+          applied: results.length - failed,
+          failed,
+          results,
+          ...(availabilityWarning ? { availabilityWarning } : {}),
+        });
+      } catch (err: any) {
+        return ascError(err);
+      }
+    },
+  );
+
+  // @ts-ignore
+  server.registerTool(
     "list_app_subscription_prices",
     {
       description:
@@ -160,7 +253,9 @@ export function registerAscSubscriptionPriceTools(server: McpServer, userId: str
     "create_app_subscription_price",
     {
       description:
-        "Set a new price for a subscription. " +
+        "Set a new price for a subscription in ONE territory. To set prices for every territory at once based " +
+        "on a single base price, use equalize_app_subscription_prices instead — this tool only touches the " +
+        "territory you pass. " +
         "Provide a pricePointId from list_app_subscription_price_points. " +
         "Optionally set a startDate (ISO 8601) to schedule the price change, or preserveCurrentPrice to keep existing subscribers at their current price.",
       inputSchema: {
