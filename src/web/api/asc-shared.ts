@@ -4,18 +4,11 @@ import { ascClientForUser as ascClientForUserOrNull } from "../../services/asc-c
 import type { AppStoreConnectClient } from "../../services/appstore-connect";
 import type { EqualizedPricePoint } from "../../services/asc-subscription-prices";
 import { priceMultiplierFor } from "../../services/utils/price-multipliers";
+import { EDITABLE_APP_VERSION_STATES } from "../../services/utils/asc-editable-states";
 import { isFirstVersionLocalizationSet, evaluateLocalizationQuality } from "../lib/localization-quality";
 
 const CACHE_TTL_MS = 0;
-
-const EDITABLE_STATES = new Set([
-  "PREPARE_FOR_SUBMISSION",
-  "DEVELOPER_REJECTED",
-  "REJECTED",
-  "METADATA_REJECTED",
-  "WAITING_FOR_REVIEW",
-  "PENDING_DEVELOPER_RELEASE",
-]);
+const EDITABLE_STATES = EDITABLE_APP_VERSION_STATES;
 
 export { CACHE_TTL_MS, EDITABLE_STATES };
 

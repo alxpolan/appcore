@@ -15,19 +15,9 @@ import { Prisma } from "@prisma/client";
 import { normalizeLocale } from "./utils/country_lang";
 import type { ScreenshotSublines } from "./screenshot-subline-generator";
 import type { ScreenshotJobWithApp, VersionLocale } from "./generate-screenshots-types";
+import { EDITABLE_APP_VERSION_STATES } from "./utils/asc-editable-states";
 
 const FRAME_LOCALE_CONCURRENCY = 4;
-
-const EDITABLE_VERSION_STATES = new Set([
-  "PREPARE_FOR_SUBMISSION",
-  "DEVELOPER_REJECTED",
-  "REJECTED",
-  "METADATA_REJECTED",
-  "WAITING_FOR_REVIEW",
-  "WAITING_FOR_EXPORT_COMPLIANCE",
-  "PENDING_DEVELOPER_RELEASE",
-  "IN_REVIEW",
-]);
 
 function compareVersionStrings(a: string, b: string): number {
   const aParts = a
@@ -80,7 +70,8 @@ export async function resolveLatestVersionLocales(
       if (versionDiff !== 0) return versionDiff;
 
       const stateDiff =
-        Number(EDITABLE_VERSION_STATES.has(b.appStoreState)) - Number(EDITABLE_VERSION_STATES.has(a.appStoreState));
+        Number(EDITABLE_APP_VERSION_STATES.has(b.appStoreState)) -
+        Number(EDITABLE_APP_VERSION_STATES.has(a.appStoreState));
       if (stateDiff !== 0) return stateDiff;
 
       return b.syncedAt.getTime() - a.syncedAt.getTime();

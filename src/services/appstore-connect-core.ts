@@ -14,6 +14,7 @@ import type {
   ASCVersionLocalization,
 } from "./appstore-connect-types";
 import { parseRateLimitHeader } from "./appstore-connect-types";
+import { EDITABLE_APP_VERSION_STATES } from "./utils/asc-editable-states";
 
 export class AppStoreConnectCore {
   public client: AxiosInstance;
@@ -302,17 +303,7 @@ export class AppStoreConnectCore {
     });
 
     const infos: any[] = data.data ?? [];
-    const editableStates = new Set([
-      "PREPARE_FOR_SUBMISSION",
-      "DEVELOPER_REJECTED",
-      "REJECTED",
-      "METADATA_REJECTED",
-      "WAITING_FOR_REVIEW",
-      "WAITING_FOR_EXPORT_COMPLIANCE",
-      "PENDING_DEVELOPER_RELEASE",
-      "IN_REVIEW",
-    ]);
-    const editable = infos.find((i) => editableStates.has(i.attributes?.appStoreState));
+    const editable = infos.find((i) => EDITABLE_APP_VERSION_STATES.has(i.attributes?.appStoreState));
 
     return editable?.id ?? infos[0]?.id ?? null;
   }
@@ -374,17 +365,9 @@ export class AppStoreConnectCore {
   }
 
   async getEditableVersion(appId: string): Promise<ASCAppStoreVersion | null> {
-    const editableStates = [
-      "PREPARE_FOR_SUBMISSION",
-      "DEVELOPER_REJECTED",
-      "REJECTED",
-      "METADATA_REJECTED",
-      "WAITING_FOR_REVIEW",
-    ];
-
     const { data } = await this.client.get(`/apps/${appId}/appStoreVersions`, {
       params: {
-        "filter[appStoreState]": editableStates.join(","),
+        "filter[appStoreState]": [...EDITABLE_APP_VERSION_STATES].join(","),
         "filter[platform]": "IOS",
         "fields[appStoreVersions]": "versionString,appStoreState,platform,releaseType,copyright",
         limit: 5,
