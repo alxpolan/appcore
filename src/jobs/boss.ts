@@ -33,6 +33,11 @@ import {
   handler as refreshAscWebSessionHandler,
   isConfigured as refreshAscWebSessionConfigured,
 } from "./workers/refresh-asc-web-session.worker";
+import {
+  QUEUE_NAME as REFRESH_APPLE_ADS_WEB_SESSION_QUEUE,
+  handler as refreshAppleAdsWebSessionHandler,
+  isConfigured as refreshAppleAdsWebSessionConfigured,
+} from "./workers/refresh-apple-ads-web-session.worker";
 
 async function loadTeamApps() {
   return prisma.team.findMany({
@@ -198,8 +203,19 @@ export class BossScheduler {
       );
     }
 
+    await this.boss.createQueue(REFRESH_APPLE_ADS_WEB_SESSION_QUEUE);
+    await this.boss.work(REFRESH_APPLE_ADS_WEB_SESSION_QUEUE, refreshAppleAdsWebSessionHandler);
+
+    if (refreshAppleAdsWebSessionConfigured()) {
+      await this.boss.schedule(REFRESH_APPLE_ADS_WEB_SESSION_QUEUE, "0 */6 * * *", {}, { tz: "Europe/Berlin" });
+    } else {
+      logger.info(
+        `[BOSS] ${REFRESH_APPLE_ADS_WEB_SESSION_QUEUE} not scheduled — ASC_WEB_LOGIN_* or TWILIO_* not configured`,
+      );
+    }
+
     logger.info(
-      `[BOSS] Scheduler started — queues: ${TRACK_KEYWORDS_QUEUE}, ${SCRAPE_QUEUE}, ${SYNC_ANALYTICS_QUEUE}, ${EXTRACT_KEYWORDS_QUEUE}, ${DISCOVER_KEYWORDS_QUEUE}, ${DISCOVER_COMPETITORS_QUEUE}, ${ANALYZE_QUEUE}, ${SYNC_METADATA_QUEUE}, ${COMPETITOR_INTEL_QUEUE}, ${TRANSLATE_LOCALIZATION_QUEUE}, ${ASC_MAILBOX_QUEUE}, ${SYNC_REVENUECAT_QUEUE}, ${SYNC_ASC_WEB_ANALYTICS_QUEUE}, ${REFRESH_ASC_WEB_SESSION_QUEUE}`,
+      `[BOSS] Scheduler started — queues: ${TRACK_KEYWORDS_QUEUE}, ${SCRAPE_QUEUE}, ${SYNC_ANALYTICS_QUEUE}, ${EXTRACT_KEYWORDS_QUEUE}, ${DISCOVER_KEYWORDS_QUEUE}, ${DISCOVER_COMPETITORS_QUEUE}, ${ANALYZE_QUEUE}, ${SYNC_METADATA_QUEUE}, ${COMPETITOR_INTEL_QUEUE}, ${TRANSLATE_LOCALIZATION_QUEUE}, ${ASC_MAILBOX_QUEUE}, ${SYNC_REVENUECAT_QUEUE}, ${SYNC_ASC_WEB_ANALYTICS_QUEUE}, ${REFRESH_ASC_WEB_SESSION_QUEUE}, ${REFRESH_APPLE_ADS_WEB_SESSION_QUEUE}`,
     );
     this._running = true;
   }

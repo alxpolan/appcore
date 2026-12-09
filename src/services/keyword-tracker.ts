@@ -41,29 +41,27 @@ export class KeywordTracker {
       });
 
       const tracked = await prisma.keyword.findMany({
-        where: {
-          country: this.country,
-          ...(ownApp ? { rankings: { some: { appId: ownApp.id } } } : {}),
-        },
-        select: { term: true },
+        where: ownApp ? { rankings: { some: { appId: ownApp.id } } } : { country: this.country },
+        select: { term: true, country: true },
       });
 
       if (tracked.length === 0) {
-        logger.debug("No tracked keywords for this app/country yet, skipping popularity fetch");
+        logger.debug("No tracked keywords for this app yet, skipping popularity fetch");
 
         return this.searchAdsPopularity;
       }
 
-      const terms = tracked.map((k) => k.term);
-      const keywords = await this.searchAds.getKeywordPopularity(terms, [this.country]);
+      const terms = [...new Set(tracked.map((k) => k.term))];
+      const countries = [...new Set(tracked.map((k) => k.country))];
+      const keywords = await this.searchAds.getKeywordPopularity(terms, countries, ownApp?.trackId?.toString() ?? null);
 
       for (const kw of keywords) {
-        this.searchAdsPopularity.set(kw.keyword.toLowerCase(), kw.popularity);
+        this.searchAdsPopularity.set(`${kw.keyword.toLowerCase()}@${kw.country}`, kw.popularity);
       }
 
-      logger.info(`Got popularity data for ${keywords.length}/${terms.length} keywords from Apple Ads`);
+      logger.info(`Got popularity data for ${keywords.length}/${terms.length * countries.length} keyword/country pairs from Apple Ads`);
     } catch (error) {
-      logger.warn("Failed to fetch Apple Ads popularity data, will use estimates", {
+      logger.warn("Failed to fetch Apple Ads popularity data", {
         error: error instanceof Error ? error.message : error,
       });
     }
@@ -114,11 +112,10 @@ export class KeywordTracker {
     }
 
     const scraper = new AppStoreScraper(country, normalizedLanguage);
-    const { results, popularity, difficulty, searchVolume } = await scraper.analyzeKeyword(keywordTerm, 50);
+    const { results, difficulty, searchVolume } = await scraper.analyzeKeyword(keywordTerm, 50);
 
     const searchAdsData = await this.fetchSearchAdsData();
-    const realPopularity = searchAdsData.get(keywordTerm.toLowerCase());
-    const finalPopularity = realPopularity ?? popularity;
+    const realPopularity = searchAdsData.get(`${keywordTerm.toLowerCase()}@${country}`) ?? null;
 
     const finalDifficulty =
       realPopularity != null ? Math.min(100, Math.max(1, Math.round(difficulty + (realPopularity - 50) * 0.15))) : difficulty;
@@ -126,14 +123,14 @@ export class KeywordTracker {
     await prisma.keyword.update({
       where: { id: keyword.id },
       data: {
-        popularity: finalPopularity,
+        popularity: realPopularity,
         difficulty: finalDifficulty,
         searchVolume,
       },
     });
 
     if (realPopularity != null) {
-      logger.debug(`Keyword "${keywordTerm}": Search Ads popularity = ${realPopularity}`);
+      logger.debug(`Keyword "${keywordTerm}": Apple Ads popularity = ${realPopularity}`);
     }
 
     const ownApp = await prisma.app.findUnique({
@@ -179,27 +176,32 @@ export class KeywordTracker {
   async trackAllKeywords(): Promise<Map<string, number | null>> {
     const rankings = new Map<string, number | null>();
 
-    try {
-      const ownApp = await prisma.app.findUnique({
-        where: { bundleId: this.bundleId },
-      });
+    const ownApp = await prisma.app.findUnique({
+      where: { bundleId: this.bundleId },
+    });
 
-      const keywords = await prisma.keyword.findMany({
-        where: ownApp ? { rankings: { some: { appId: ownApp.id } } } : {},
-      });
+    const keywords = await prisma.keyword.findMany({
+      where: ownApp ? { rankings: { some: { appId: ownApp.id } } } : {},
+    });
 
-      for (const keyword of keywords) {
+    let failed = 0;
+
+    for (const keyword of keywords) {
+      try {
         const rank = await this.trackKeywordRanking(keyword.term, keyword.country);
 
         rankings.set(`${keyword.term}@${keyword.country}`, rank);
-
-        await new Promise((r) => setTimeout(r, 1500));
+      } catch (error) {
+        failed++;
+        logger.warn(`Failed to track keyword "${keyword.term}" (${keyword.country}), skipping`, {
+          error: error instanceof Error ? error.message : error,
+        });
       }
 
-      logger.info(`Tracked ${keywords.length} keywords`);
-    } catch (error) {
-      throw error;
+      await new Promise((r) => setTimeout(r, 1500));
     }
+
+    logger.info(`Tracked ${rankings.size}/${keywords.length} keywords${failed > 0 ? ` (${failed} failed)` : ""}`);
 
     return rankings;
   }

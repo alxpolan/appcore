@@ -2,7 +2,8 @@ import axios, { AxiosInstance } from "./utils/http";
 import * as fs from "fs";
 import * as path from "path";
 import { logger, env } from "../config";
-import { generateClientSecret, querySearchTermPopularity, type AppleAdsCredentials } from "./apple-ads";
+import { fetchWebKeywordPopularities } from "./apple-ads-web-graphql";
+import { generateClientSecret, type AppleAdsCredentials } from "./apple-ads";
 
 interface SearchAdsToken {
   access_token: string;
@@ -14,8 +15,6 @@ interface KeywordInsight {
   keyword: string;
   country: string;
   popularity: number;
-  rankInGenre: number | null;
-  genre: string | null;
 }
 
 interface SearchTermSource {
@@ -109,28 +108,30 @@ export class AppleSearchAdsClient {
     return this.accessToken;
   }
 
-  async getKeywordPopularity(terms: string[], countriesOrRegions: string[]): Promise<KeywordInsight[]> {
-    try {
-      const results = await querySearchTermPopularity(this.orgCredentials(), terms, countriesOrRegions);
+  async getKeywordPopularity(terms: string[], countriesOrRegions: string[], adamId?: string | null): Promise<KeywordInsight[]> {
+    if (!adamId) return [];
 
-      if (results.length > 0) {
-        logger.info(`Got popularity for ${results.length}/${terms.length * countriesOrRegions.length} keyword/country pairs from Apple Ads`);
+    const results: KeywordInsight[] = [];
+
+    for (const country of countriesOrRegions) {
+      try {
+        const webResults = await fetchWebKeywordPopularities(adamId, terms, [country.toUpperCase()]);
+
+        for (const r of webResults) {
+          results.push({ keyword: r.term, country: country.toLowerCase(), popularity: r.popularity });
+        }
+
+        if (webResults.length > 0) {
+          logger.info(`Got popularity for ${webResults.length} keywords (${country}) from the Apple Ads web session`);
+        }
+      } catch (error) {
+        logger.debug(`Apple Ads web session keyword popularity not available for ${country}`, {
+          error: error instanceof Error ? error.message : error,
+        });
       }
-
-      return results.map((r) => ({
-        keyword: r.term,
-        country: r.country,
-        popularity: r.popularity,
-        rankInGenre: r.rankInGenre,
-        genre: r.genre,
-      }));
-    } catch (error) {
-      logger.warn("Failed to get keyword popularity from Apple Ads Platform API", {
-        error: error instanceof Error ? error.message : error,
-      });
-
-      return [];
     }
+
+    return results;
   }
 
   async getSearchTermReport(campaignId: string, startDate: string, endDate: string): Promise<SearchTermSource[]> {

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { logger } from "../config";
+import { setAppleAdsSessionCookies } from "./apple-ads-web-session";
 import { setAppleSessionCookies } from "./apple-web-session";
 import { syncMailboxSession } from "./asc-invite-acceptor";
 import { DESKTOP_CHROME_USER_AGENT } from "./utils/browser-ua";
@@ -53,6 +54,8 @@ interface BrowserLauncher {
 
 const LOGIN_TTL_MS = 10 * 60 * 1000;
 const APPSTORE_URL = "https://appstoreconnect.apple.com/apps";
+const APPLE_ADS_START_URL = "https://app-ads.apple.com/";
+const APPLE_ADS_APP_DOMAIN = "app-ads.apple.com";
 const AUTH_IFRAME_SELECTOR = "#aid-auth-widget-iFrame";
 const EMAIL_FIELD_SELECTOR = "#account_name_text_field";
 const PASSWORD_FIELD_SELECTOR = "#password_text_field";
@@ -137,16 +140,33 @@ async function saveAppleSession(
   return true;
 }
 
+interface LoginTarget {
+  url: string;
+  isLoggedIn: (currentUrl: string) => boolean;
+}
+
+const ASC_TARGET: LoginTarget = {
+  url: APPSTORE_URL,
+  isLoggedIn: (currentUrl) => currentUrl.includes(APPSTORE_URL),
+};
+
+const APPLE_ADS_TARGET: LoginTarget = {
+  url: APPLE_ADS_START_URL,
+  isLoggedIn: (currentUrl) => currentUrl.includes(APPLE_ADS_APP_DOMAIN),
+};
+
 async function runLogin(
   id: string,
   email: string,
   password: string,
   launcher: BrowserLauncher,
   waitForCode: () => Promise<string | null>,
+  target: LoginTarget,
+  defaultStoreCookies: (cookies: string) => void,
   onDone?: (cookies: string) => void,
-  syncMailbox: (cookies: AppleCookie[]) => Promise<void> = syncMailboxSession,
+  syncMailbox: (cookies: AppleCookie[]) => Promise<void> = async () => undefined,
 ): Promise<void> {
-  const storeCookies = onDone ?? setAppleSessionCookies;
+  const storeCookies = onDone ?? defaultStoreCookies;
   const entry = logins.get(id);
 
   if (!entry) return;
@@ -174,10 +194,10 @@ async function runLogin(
       await browser?.close().catch(() => undefined);
     };
 
-    await page.goto(APPSTORE_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.goto(target.url, { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.waitForTimeout(5000);
 
-    if (page.url().includes(APPSTORE_URL) && (await saveAppleSession(context, storeCookies, syncMailbox))) {
+    if (target.isLoggedIn(page.url()) && (await saveAppleSession(context, storeCookies, syncMailbox))) {
       entry.state = { ...entry.state, stage: "done", message: null };
       await done.close();
 
@@ -218,7 +238,7 @@ async function runLogin(
 
       if (!current || current.state.stage === "failed") return;
 
-      if (page.url().includes(APPSTORE_URL) && (await saveAppleSession(context, storeCookies, syncMailbox))) {
+      if (target.isLoggedIn(page.url()) && (await saveAppleSession(context, storeCookies, syncMailbox))) {
         current.state = { ...current.state, stage: "done", message: null };
         await current.close();
 
@@ -318,10 +338,12 @@ export function submitAppleLoginCode(id: string, code: string): boolean {
   return true;
 }
 
-export async function startAppleLogin(
+async function startLoginFlow(
   email: string,
   password: string,
-  deps: LoginDeps = {},
+  deps: LoginDeps,
+  target: LoginTarget,
+  defaultStoreCookies: (cookies: string) => void,
 ): Promise<AppleLoginState> {
   const trimmedEmail = email.trim();
   const trimmedPassword = password;
@@ -372,7 +394,7 @@ export async function startAppleLogin(
       }, 5 * 60 * 1000).unref?.();
     });
 
-  const run = runLogin(id, trimmedEmail, trimmedPassword, launcher, waitForCode, deps.onDone, deps.syncMailbox);
+  const run = runLogin(id, trimmedEmail, trimmedPassword, launcher, waitForCode, target, defaultStoreCookies, deps.onDone, deps.syncMailbox);
   const created = logins.get(id);
 
   if (created) created.run = run;
@@ -380,4 +402,26 @@ export async function startAppleLogin(
   await Promise.resolve();
 
   return { ...state };
+}
+
+export async function startAppleLogin(
+  email: string,
+  password: string,
+  deps: LoginDeps = {},
+): Promise<AppleLoginState> {
+  return startLoginFlow(
+    email,
+    password,
+    { ...deps, syncMailbox: deps.syncMailbox ?? syncMailboxSession },
+    ASC_TARGET,
+    setAppleSessionCookies,
+  );
+}
+
+export async function startAppleAdsLogin(
+  email: string,
+  password: string,
+  deps: LoginDeps = {},
+): Promise<AppleLoginState> {
+  return startLoginFlow(email, password, deps, APPLE_ADS_TARGET, setAppleAdsSessionCookies);
 }

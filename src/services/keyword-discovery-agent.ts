@@ -9,7 +9,6 @@ export class KeywordDiscoveryAgent {
   private readonly bundleId: string;
   private readonly ai: AIClient;
   private readonly settings?: EffectiveSettings;
-  private readonly MIN_POPULARITY = 15;
   private readonly MIN_RESULTS = 3;
   private readonly MAX_SCORE_PER_RUN = 25;
   private readonly MAX_AUTOCOMPLETE_SEEDS = 20;
@@ -171,13 +170,11 @@ export class KeywordDiscoveryAgent {
             term: c.term,
             country,
             language: keywordLanguage,
-            popularity: c.popularity,
             difficulty: c.difficulty,
             searchVolume: c.searchVolume,
             status: "PENDING",
           },
           update: {
-            popularity: c.popularity,
             difficulty: c.difficulty,
             searchVolume: c.searchVolume,
           },
@@ -352,23 +349,23 @@ Return JSON only.`;
     candidates: string[],
     scraper: AppStoreScraper,
     country: string,
-  ): Promise<{ term: string; popularity: number; difficulty: number; searchVolume: number }[]> {
+  ): Promise<{ term: string; difficulty: number; searchVolume: number }[]> {
     const toScore = candidates.slice(0, this.MAX_SCORE_PER_RUN);
-    const qualified: { term: string; popularity: number; difficulty: number; searchVolume: number }[] = [];
+    const qualified: { term: string; difficulty: number; searchVolume: number }[] = [];
 
     logger.info(
-      `[Discovery:${country}] Scoring ${toScore.length} of ${candidates.length} candidates (min pop=${this.MIN_POPULARITY} min results=${this.MIN_RESULTS})`,
+      `[Discovery:${country}] Scoring ${toScore.length} of ${candidates.length} candidates (min results=${this.MIN_RESULTS})`,
     );
 
     for (const candidate of toScore) {
       try {
-        const { popularity, difficulty, searchVolume } = await scraper.analyzeKeyword(candidate, 25);
+        const { difficulty, searchVolume } = await scraper.analyzeKeyword(candidate, 25);
 
-        if (popularity >= this.MIN_POPULARITY && searchVolume >= this.MIN_RESULTS) {
-          qualified.push({ term: candidate, popularity, difficulty, searchVolume });
-          logger.debug(`[Discovery:${country}] ✓ "${candidate}" accepted (pop=${popularity} results=${searchVolume})`);
+        if (searchVolume >= this.MIN_RESULTS) {
+          qualified.push({ term: candidate, difficulty, searchVolume });
+          logger.debug(`[Discovery:${country}] ✓ "${candidate}" accepted (results=${searchVolume})`);
         } else {
-          logger.debug(`[Discovery:${country}] ✗ "${candidate}" rejected (pop=${popularity} results=${searchVolume})`);
+          logger.debug(`[Discovery:${country}] ✗ "${candidate}" rejected (results=${searchVolume})`);
         }
       } catch {
         logger.debug(`[Discovery:${country}] Scoring failed for "${candidate}", skipping`);
