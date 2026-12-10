@@ -1,12 +1,19 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { prisma } from "../../../config";
+import { prisma, logger } from "../../../config";
+import { normalizeLanguage } from "../../../services/app-store-markets";
+import { FREE_KEYWORDS_PER_APP, isTeamPro } from "../../../services/pro-grants";
+import { KeywordTracker } from "../../../services/keyword-tracker";
 import {
   appNotFoundWithListApps,
   getMcpAllowedAppIds,
   getMcpUserTeamId,
   getSettingsWithBundleId,
+  jsonResult,
   mcpToolMessages,
+  registerMutatingTool,
+  resolveMcpApp,
+  textResult,
   verifyMcpAppAccess,
 } from "./shared";
 
@@ -304,6 +311,101 @@ export function registerAppCatalogTools(server: McpServer, userId: string) {
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
+    },
+  );
+
+  registerMutatingTool(
+    server,
+    userId,
+    "add_keyword",
+    {
+      description:
+        "Add a keyword (term + country) to App Store rank tracking for an app. Use this to act on keyword " +
+        "research findings. Use list_apps to find the bundleId first.",
+      inputSchema: {
+        bundleId: z.string().optional().describe("App bundle ID (e.g. 'com.example.myapp'). Uses the user's default app if omitted."),
+        term: z.string().min(1).describe("The keyword term to track, e.g. 'habit tracker'."),
+        country: z.string().optional().describe("Two-letter storefront country code, e.g. 'de' or 'us'. Defaults to 'de'."),
+        language: z.string().optional().describe("Language code for the term, e.g. 'en' or 'de'. Inferred from country if omitted."),
+      },
+    },
+    async ({
+      bundleId,
+      term,
+      country,
+      language,
+    }: {
+      bundleId?: string;
+      term: string;
+      country?: string;
+      language?: string;
+    }) => {
+      const app = await resolveMcpApp(userId, bundleId);
+
+      if ("error" in app) return textResult(app.error);
+
+      const normalizedCountry = (country || "de").toLowerCase();
+      const normalizedLanguage = normalizeLanguage(language, normalizedCountry);
+
+      if (!(await isTeamPro(app.teamId))) {
+        const trackedGroups = await prisma.keywordRanking.groupBy({
+          by: ["keywordId"],
+          where: { appId: app.id },
+        });
+
+        const tracked = trackedGroups.length;
+
+        if (tracked >= FREE_KEYWORDS_PER_APP) {
+          return textResult(
+            `Free plan is limited to ${FREE_KEYWORDS_PER_APP} keywords per app. Upgrade to Pro to track more.`,
+          );
+        }
+      }
+
+      const keyword = await prisma.keyword.upsert({
+        where: { term_country: { term, country: normalizedCountry } },
+        create: { term, country: normalizedCountry, language: normalizedLanguage },
+        update: {},
+      });
+
+      await prisma.keywordSuggestion.updateMany({
+        where: {
+          appId: app.id,
+          country: normalizedCountry,
+          term: { equals: term, mode: "insensitive" },
+          status: "PENDING",
+        },
+        data: { status: "ADDED" },
+      });
+
+      const existingRanking = await prisma.keywordRanking.findFirst({
+        where: { keywordId: keyword.id, appId: app.id },
+        select: { id: true },
+      });
+
+      if (!existingRanking) {
+        await prisma.keywordRanking.create({
+          data: { keywordId: keyword.id, appId: app.id, rank: null, country: normalizedCountry },
+        });
+      }
+
+      void (async () => {
+        try {
+          const tracker = new KeywordTracker(app.bundleId, normalizedCountry);
+
+          await tracker.trackKeywordRanking(term, normalizedCountry);
+        } catch (trackErr) {
+          logger.warn(`[mcp/add_keyword] Background ranking fetch failed for "${term}"`, { error: String(trackErr) });
+        }
+      })();
+
+      return jsonResult({ keyword, tracking: true });
+    },
+    {
+      summarize: (args) => ({
+        summary: `Added keyword "${args?.term}" (${(args?.country || "de").toUpperCase()}) to tracking for ${args?.bundleId ?? "default app"}`,
+        entityType: "keyword",
+      }),
     },
   );
 }

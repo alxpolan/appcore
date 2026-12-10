@@ -123,7 +123,7 @@ export class KeywordTracker {
     await prisma.keyword.update({
       where: { id: keyword.id },
       data: {
-        popularity: realPopularity,
+        ...(realPopularity != null ? { popularity: realPopularity } : {}),
         difficulty: finalDifficulty,
         searchVolume,
       },

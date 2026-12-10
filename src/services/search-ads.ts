@@ -125,7 +125,7 @@ export class AppleSearchAdsClient {
           logger.info(`Got popularity for ${webResults.length} keywords (${country}) from the Apple Ads web session`);
         }
       } catch (error) {
-        logger.debug(`Apple Ads web session keyword popularity not available for ${country}`, {
+        logger.warn(`Apple Ads web session keyword popularity not available for ${country}`, {
           error: error instanceof Error ? error.message : error,
         });
       }
