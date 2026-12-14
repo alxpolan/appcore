@@ -396,14 +396,35 @@ export async function listAppleAdsNegativeKeywords(
   adGroupId?: string | null,
 ): Promise<AppleAdsNegativeKeyword[]> {
   const accessToken = await fetchAppleAdsAccessToken(creds);
-  const res = await axios.get<any>(negativeKeywordsBase(campaignId, adGroupId), {
-    headers: authedHeaders(accessToken, creds.orgId),
-  });
+  const headers = authedHeaders(accessToken, creds.orgId);
+  const url = negativeKeywordsBase(campaignId, adGroupId);
+  const limit = 1000;
+  const rows: any[] = [];
+  let offset = 0;
 
-  throwIfAppleError(res.data, "negative keyword listing");
-  const rows = res.data?.data ?? [];
+  while (true) {
+    const res = await axios.get<any>(url, { headers, params: { limit, offset } });
 
-  return (Array.isArray(rows) ? rows : [])
+    throwIfAppleError(res.data, "negative keyword listing");
+    const page = res.data?.data;
+
+    if (!Array.isArray(page)) {
+      throw new Error("Apple Search Ads negative keyword listing returned no data array");
+    }
+
+    rows.push(...page);
+    const pagination = res.data?.pagination;
+
+    if (pagination == null || typeof pagination.totalResults !== "number") {
+      throw new Error("Apple Search Ads negative keyword listing is missing pagination metadata");
+    }
+
+    offset += page.length;
+
+    if (page.length === 0 || offset >= pagination.totalResults) break;
+  }
+
+  return rows
     .filter((k: any) => k?.id != null && !k?.deleted)
     .map((k: any) => ({
       id: String(k.id),
