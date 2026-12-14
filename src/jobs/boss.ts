@@ -38,6 +38,7 @@ import {
   handler as refreshAppleAdsWebSessionHandler,
   isConfigured as refreshAppleAdsWebSessionConfigured,
 } from "./workers/refresh-apple-ads-web-session.worker";
+import { QUEUE_NAME as SYNC_ADS_COVERAGE_QUEUE, handler as syncAdsCoverageHandler } from "./workers/sync-ads-coverage.worker";
 
 async function loadTeamApps() {
   return prisma.team.findMany({
@@ -214,8 +215,12 @@ export class BossScheduler {
       );
     }
 
+    await this.boss.createQueue(SYNC_ADS_COVERAGE_QUEUE);
+    await this.boss.work(SYNC_ADS_COVERAGE_QUEUE, syncAdsCoverageHandler);
+    await this.boss.schedule(SYNC_ADS_COVERAGE_QUEUE, "0 4 * * *", {}, { tz: "Europe/Berlin" });
+
     logger.info(
-      `[BOSS] Scheduler started — queues: ${TRACK_KEYWORDS_QUEUE}, ${SCRAPE_QUEUE}, ${SYNC_ANALYTICS_QUEUE}, ${EXTRACT_KEYWORDS_QUEUE}, ${DISCOVER_KEYWORDS_QUEUE}, ${DISCOVER_COMPETITORS_QUEUE}, ${ANALYZE_QUEUE}, ${SYNC_METADATA_QUEUE}, ${COMPETITOR_INTEL_QUEUE}, ${TRANSLATE_LOCALIZATION_QUEUE}, ${ASC_MAILBOX_QUEUE}, ${SYNC_REVENUECAT_QUEUE}, ${SYNC_ASC_WEB_ANALYTICS_QUEUE}, ${REFRESH_ASC_WEB_SESSION_QUEUE}, ${REFRESH_APPLE_ADS_WEB_SESSION_QUEUE}`,
+      `[BOSS] Scheduler started — queues: ${TRACK_KEYWORDS_QUEUE}, ${SCRAPE_QUEUE}, ${SYNC_ANALYTICS_QUEUE}, ${EXTRACT_KEYWORDS_QUEUE}, ${DISCOVER_KEYWORDS_QUEUE}, ${DISCOVER_COMPETITORS_QUEUE}, ${ANALYZE_QUEUE}, ${SYNC_METADATA_QUEUE}, ${COMPETITOR_INTEL_QUEUE}, ${TRANSLATE_LOCALIZATION_QUEUE}, ${ASC_MAILBOX_QUEUE}, ${SYNC_REVENUECAT_QUEUE}, ${SYNC_ASC_WEB_ANALYTICS_QUEUE}, ${REFRESH_ASC_WEB_SESSION_QUEUE}, ${REFRESH_APPLE_ADS_WEB_SESSION_QUEUE}, ${SYNC_ADS_COVERAGE_QUEUE}`,
     );
     this._running = true;
   }

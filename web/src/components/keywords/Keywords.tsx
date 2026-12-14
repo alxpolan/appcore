@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { borderDefault, pageTitle, textMuted, textPrimary, textSecondary } from "../../styles";
 import { FolderPlus, LayoutGrid, List, Lock, MoreHorizontal, Plus, Search, Target, Trash2, Upload } from "lucide-react";
 import {
@@ -8,21 +9,19 @@ import {
   apiPut,
   apiPatch,
   apiDelete,
-  authHeaders,
   getActiveBundleId,
 } from "../../hooks/useApi";
 import type { KeywordGroup } from "../../types";
 import { useClickOutside } from "../../hooks/useClickOutside";
 import { usePermissions } from "../../hooks/usePermissions";
 import { usePostHog } from "@posthog/react";
-import { LANGUAGE_BY_COUNTRY } from "./storefronts";
+import { createKeywordCoverage } from "../../utils/keywordCoverage";
 import KeywordTable, { Keyword, SortKey, opportunityScore } from "./KeywordTable";
 import KeywordFilters, { emptyFilters, KeywordFilterState } from "./KeywordFilters";
 import KeywordMatrix from "./KeywordMatrix";
 import MarketSelector from "./MarketSelector";
 import AddKeywordsModal from "./AddKeywordsModal";
 import ImportKeywordsModal from "./ImportKeywordsModal";
-import RankingHistoryChart, { HistoryData, AppliedEvent } from "./RankingHistoryChart";
 
 type ViewMode = "list" | "matrix";
 
@@ -34,6 +33,7 @@ interface Props {
 }
 
 export default function Keywords({ addToast, isPro }: Props) {
+  const navigate = useNavigate();
   const posthog = usePostHog();
   const { canWrite } = usePermissions();
   const writeTip = !canWrite ? "Viewer role cannot perform this action" : undefined;
@@ -118,13 +118,6 @@ export default function Keywords({ addToast, isPro }: Props) {
     indexedText?: Record<string, string>;
   }>("/asc/keyword-fields");
 
-  const { data: appliedData } = useApi<{ suggestions: Record<string, AppliedEvent[]> }>(
-    "/suggestions?status=APPLIED&limit=500",
-  );
-  const appliedEvents: AppliedEvent[] = Object.values(appliedData?.suggestions ?? {})
-    .flat()
-    .filter((s) => s.appliedAt);
-
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -139,9 +132,6 @@ export default function Keywords({ addToast, isPro }: Props) {
   const [filterCountry, setFilterCountry] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [filters, setFilters] = useState<KeywordFilterState>(emptyFilters);
-  const [selectedKeyword, setSelectedKeyword] = useState<Keyword | null>(null);
-  const [history, setHistory] = useState<HistoryData | null>(null);
-  const [historyLoading, setHistoryLoading] = useState(false);
   const [running, setRunning] = useState<string | null>(null);
 
   const triggerAction = async (endpoint: string, label: string) => {
@@ -190,49 +180,7 @@ export default function Keywords({ addToast, isPro }: Props) {
   const keywordFields = keywordFieldsData?.keywordFields ?? {};
   const indexedText = keywordFieldsData?.indexedText ?? {};
 
-  const resolveLocale = (country: string): string | null => {
-    const lang = LANGUAGE_BY_COUNTRY[country] ?? "en";
-    const exact = `${lang}-${country.toUpperCase()}`;
-
-    if (keywordFields[exact] != null) return exact;
-    const prefix = `${lang}-`;
-    return Object.keys(keywordFields).find((l) => l.startsWith(prefix)) ?? null;
-  };
-
-  const tokenize = (s: string): string[] =>
-    s
-      .toLowerCase()
-      .split(/[\s,]+/)
-      .map((t) => t.trim())
-      .filter(Boolean);
-
-  const stemWord = (w: string): string => {
-    if (w.length > 3 && w.endsWith("ies")) return w.slice(0, -3) + "y";
-    if (w.length > 3 && /(s|x|z|ch|sh)es$/.test(w)) return w.slice(0, -2);
-    if (w.length > 2 && w.endsWith("s") && !w.endsWith("ss")) return w.slice(0, -1);
-    return w;
-  };
-
-  const poolWordsCache = new Map<string, Set<string>>();
-  const poolWordsForLocale = (locale: string): Set<string> => {
-    let words = poolWordsCache.get(locale);
-    if (!words) {
-      words = new Set(tokenize(indexedText[locale] ?? keywordFields[locale] ?? "").map(stemWord));
-      poolWordsCache.set(locale, words);
-    }
-    return words;
-  };
-
-  const isCovered = (term: string, country: string): boolean => {
-    const locale = resolveLocale(country);
-    if (!locale) return false;
-
-    const poolWords = poolWordsForLocale(locale);
-    if (poolWords.size === 0) return false;
-
-    const words = tokenize(term);
-    return words.length > 0 && words.every((w) => poolWords.has(stemWord(w)));
-  };
+  const { resolveLocale, isCovered } = createKeywordCoverage(keywordFields, indexedText);
   const coveredIds = new Set(keywords.filter((k) => isCovered(k.term, k.country)).map((k) => k.id));
 
   const coverageLocale = filterCountry ? resolveLocale(filterCountry) : null;
@@ -397,30 +345,7 @@ export default function Keywords({ addToast, isPro }: Props) {
     }
   };
 
-  const loadHistory = async (kw: Keyword) => {
-    if (selectedKeyword?.id === kw.id) {
-      setSelectedKeyword(null);
-      setHistory(null);
-      return;
-    }
-
-    setSelectedKeyword(kw);
-    setHistory(null);
-    setHistoryLoading(true);
-
-    try {
-      const bundleId = getActiveBundleId();
-      const res = await fetch(
-        `/api/keywords/${kw.id}/history${bundleId ? `?bundleId=${encodeURIComponent(bundleId)}` : ""}`,
-        { headers: authHeaders() },
-      );
-      setHistory(await res.json());
-    } catch {
-      addToast("Failed to load history", "error");
-    } finally {
-      setHistoryLoading(false);
-    }
-  };
+  const openKeyword = (kw: Keyword) => navigate(`/keywords/${kw.id}`);
 
   return (
     <div>
@@ -596,7 +521,7 @@ export default function Keywords({ addToast, isPro }: Props) {
           <div className={`text-xs ${textMuted}`}>Add keywords above or run a competitor keyword extraction</div>
         </div>
       ) : viewMode === "matrix" ? (
-        <KeywordMatrix keywords={sorted} onSelect={loadHistory} />
+        <KeywordMatrix keywords={sorted} onSelect={openKeyword} />
       ) : (
         <KeywordTable
           keywords={sorted}
@@ -604,13 +529,12 @@ export default function Keywords({ addToast, isPro }: Props) {
           collapsed={collapsed}
           coveredIds={coveredIds}
           pendingIds={new Set(pendingIds)}
-          selectedKeyword={selectedKeyword}
           sortBy={sortBy}
           sortDir={sortDir}
           canWrite={canWrite}
           creating={creatingGroup}
           onSort={handleSort}
-          onRowClick={loadHistory}
+          onRowClick={openKeyword}
           onDelete={handleDelete}
           onToggleCollapse={toggleCollapse}
           onCreateGroup={handleCreateGroup}
@@ -618,21 +542,6 @@ export default function Keywords({ addToast, isPro }: Props) {
           onRenameGroup={handleRenameGroup}
           onDeleteGroup={handleDeleteGroup}
           onAssignGroup={handleAssignGroup}
-        />
-      )}
-
-      {selectedKeyword && (
-        <RankingHistoryChart
-          keyword={selectedKeyword}
-          history={history}
-          loading={historyLoading}
-          ownBundleId={getActiveBundleId()}
-          events={appliedEvents}
-          addToast={addToast}
-          onClose={() => {
-            setSelectedKeyword(null);
-            setHistory(null);
-          }}
         />
       )}
 

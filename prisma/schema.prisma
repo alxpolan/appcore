@@ -268,6 +268,7 @@ model App {
   rankings                   KeywordRanking[]
   keywordGroups              KeywordGroup[]
   appleAdsCampaignGroups     AppleAdsCampaignGroup[]
+  keywordAdsCoverage         KeywordAdsCoverage[]
   competitors                CompetitorRelation[]      @relation("app_competitors")
   competitorOf               CompetitorRelation[]      @relation("competitor_of")
   screenshotJobs             ScreenshotJob[]
@@ -416,6 +417,27 @@ model KeywordRanking {
   @@index([trackedAt])
   @@index([appId, keywordId, trackedAt(sort: Desc)])
   @@index([keywordId, appId, trackedAt(sort: Desc)])
+}
+
+// Which of an app's Apple Search Ads keywords currently target a tracked organic
+// keyword/country. Periodically re-synced from the Apple Ads API (not real-time),
+// so it's a coverage snapshot rather than a historical log — see sync-ads-coverage.worker.ts.
+model KeywordAdsCoverage {
+  id           String   @id @default(cuid())
+  appId        String
+  app          App      @relation(fields: [appId], references: [id], onDelete: Cascade)
+  term         String
+  country      String
+  campaignId   String
+  campaignName String
+  adGroupId    String
+  adGroupName  String
+  matchType    String
+  status       String
+  syncedAt     DateTime @default(now())
+
+  @@unique([appId, term, country, campaignId, adGroupId])
+  @@index([appId, term, country])
 }
 
 model KeywordSearchResult {

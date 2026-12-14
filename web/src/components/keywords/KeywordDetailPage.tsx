@@ -1,20 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Plus, Eye, EyeOff } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Check, Eye, EyeOff, ExternalLink, Plus } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from "recharts";
-import { Keyword } from "./KeywordTable";
-import { borderDefault, btnSecSm, textMuted, textPrimary, textSecondary } from "../../styles";
-import { apiPost } from "../../hooks/useApi";
+import { borderDefault, textMuted, textPrimary, textSecondary } from "../../styles";
+import { apiPost, authHeaders, getActiveBundleId, useApi } from "../../hooks/useApi";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useDarkMode } from "../../hooks/useDarkMode";
+import { StatusDot } from "../StatusDot";
 import type { KeywordHistoryData } from "../../types";
-
-export type { KeywordHistoryData as HistoryData };
-
-export interface AppliedEvent {
-  type: string;
-  locale: string;
-  appliedAt: string;
-}
 
 const OWN_COLOR = "#D94412";
 const PALETTE = [
@@ -41,6 +34,12 @@ const TYPE_LABEL: Record<string, string> = {
   DESCRIPTION: "Description",
 };
 
+interface AppliedEvent {
+  type: string;
+  locale: string;
+  appliedAt: string;
+}
+
 interface AppSeries {
   name: string;
   color: string;
@@ -49,11 +48,11 @@ interface AppSeries {
   bestRank: number | null;
 }
 
-
 function ChartTooltip({ active, payload, label, dark }: any) {
   if (!active || !payload?.length) return null;
   const rows = payload.filter((p: any) => p.value != null).sort((a: any, b: any) => a.value - b.value);
   if (!rows.length) return null;
+
   return (
     <div
       style={{
@@ -84,40 +83,63 @@ function ChartTooltip({ active, payload, label, dark }: any) {
 }
 
 interface Props {
-  keyword: Keyword;
-  history: KeywordHistoryData | null;
-  loading: boolean;
-  ownBundleId?: string | null;
-  events?: AppliedEvent[];
-  addToast?: (msg: string, type: "success" | "error" | "info") => void;
-  onClose: () => void;
+  addToast: (msg: string, type: "success" | "error" | "info") => void;
 }
 
-export default function RankingHistoryChart({
-  keyword,
-  history,
-  loading,
-  ownBundleId,
-  events,
-  addToast,
-  onClose,
-}: Props) {
+export default function KeywordDetailPage({ addToast }: Props) {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { canWrite } = usePermissions();
   const dark = useDarkMode();
+  const [history, setHistory] = useState<KeywordHistoryData | null>(null);
+  const [loading, setLoading] = useState(true);
   const [tracked, setTracked] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState<Set<string>>(new Set());
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [hovered, setHovered] = useState<string | null>(null);
 
+  const { data: appliedData } = useApi<{ suggestions: Record<string, AppliedEvent[]> }>(
+    "/suggestions?status=APPLIED&limit=500",
+  );
+
+  const appliedEvents: AppliedEvent[] = useMemo(
+    () =>
+      Object.values(appliedData?.suggestions ?? {})
+        .flat()
+        .filter((s) => s.appliedAt),
+    [appliedData],
+  );
+
+  useEffect(() => {
+    if (!id) return;
+
+    setLoading(true);
+    const bundleId = getActiveBundleId();
+
+    fetch(`/api/keywords/${id}/history${bundleId ? `?bundleId=${encodeURIComponent(bundleId)}` : ""}`, {
+      headers: authHeaders(),
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        setHistory(d);
+        setLoading(false);
+      })
+      .catch(() => {
+        addToast("Failed to load keyword", "error");
+        setLoading(false);
+      });
+  }, [id]);
+
   const addCompetitor = async (bundleId: string, name: string) => {
     if (!history?.ownAppId) return;
     setAdding((prev) => new Set(prev).add(bundleId));
+
     try {
       await apiPost(`/apps/${history.ownAppId}/competitors`, { bundleId });
       setTracked((prev) => new Set(prev).add(bundleId));
-      addToast?.(`${name} added to competitors`, "success");
+      addToast(`${name} added to competitors`, "success");
     } catch (e: any) {
-      addToast?.(e.message, "error");
+      addToast(e.message, "error");
     } finally {
       setAdding((prev) => {
         const next = new Set(prev);
@@ -127,27 +149,17 @@ export default function RankingHistoryChart({
     }
   };
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-
-  const ownLabel = "Your App";
-
   const { chartData, markers, series } = useMemo(() => {
+    const ownBundleId = getActiveBundleId();
     const labelOf = (appName: string, bundleId: string) =>
       ownBundleId && bundleId === ownBundleId
-        ? ownLabel
+        ? "Your App"
         : appName.length > 20
-          ? appName.substring(0, 20) + "\u2026"
+          ? appName.substring(0, 20) + "…"
           : appName;
 
     if (!history?.rankings?.length) {
-      return { chartData: [], markers: [], series: [] as AppSeries[] };
+      return { chartData: [], markers: [] as { label: string; text: string }[], series: [] as AppSeries[] };
     }
 
     const bucketTime = new Map<string, number>();
@@ -165,6 +177,7 @@ export default function RankingHistoryChart({
         hour: "2-digit",
         minute: "2-digit",
       });
+
       if (!byTime.has(date)) byTime.set(date, {});
       if (!bucketTime.has(date)) bucketTime.set(date, ts);
       const isOwn = !!(ownBundleId && r.appBundleId === ownBundleId);
@@ -172,10 +185,12 @@ export default function RankingHistoryChart({
       byTime.get(date)![label] = r.rank;
 
       const s = stats.get(label) ?? { isOwn, latestTs: -Infinity, latestRank: null, bestRank: null };
+
       if (ts >= s.latestTs) {
         s.latestTs = ts;
         s.latestRank = r.rank;
       }
+
       if (r.rank != null && (s.bestRank == null || r.rank < s.bestRank)) s.bestRank = r.rank;
       stats.set(label, s);
     }
@@ -184,52 +199,62 @@ export default function RankingHistoryChart({
       .reverse()
       .map(([date, ranks]) => ({ date, ...ranks }));
 
-    // markers
     let markers: { label: string; text: string }[] = [];
-    if (events?.length) {
+
+    if (appliedEvents.length) {
       const times = [...bucketTime.entries()].map(([label, ts]) => ({ label, ts }));
       const minTs = Math.min(...times.map((t) => t.ts));
       const maxTs = Math.max(...times.map((t) => t.ts));
       const byLabel = new Map<string, Set<string>>();
-      for (const ev of events) {
+
+      for (const ev of appliedEvents) {
         const evTs = new Date(ev.appliedAt).getTime();
+
         if (!Number.isFinite(evTs) || evTs < minTs || evTs > maxTs) continue;
+
         let nearest = times[0];
+
         for (const t of times) {
           if (Math.abs(t.ts - evTs) < Math.abs(nearest.ts - evTs)) nearest = t;
         }
+
         const set = byLabel.get(nearest.label) ?? new Set<string>();
+
         set.add(TYPE_LABEL[ev.type] ?? ev.type);
         byLabel.set(nearest.label, set);
       }
+
       markers = [...byLabel.entries()].map(([label, types]) => ({ label, text: [...types].join(", ") }));
     }
 
-    // series: own first, then others sorted by best rank (ascending = better)
     const own: AppSeries[] = [];
     const others: AppSeries[] = [];
+
     for (const [name, s] of stats) {
       const entry: AppSeries = { name, color: "", isOwn: s.isOwn, latestRank: s.latestRank, bestRank: s.bestRank };
       (s.isOwn ? own : others).push(entry);
     }
+
     others.sort((a, b) => (a.bestRank ?? 9999) - (b.bestRank ?? 9999));
     const ordered = [...own, ...others];
     let ci = 0;
+
     for (const s of ordered) s.color = s.isOwn ? OWN_COLOR : PALETTE[ci++ % PALETTE.length];
 
     return { chartData, markers, series: ordered };
-  }, [history, ownBundleId, events]);
+  }, [history, appliedEvents]);
 
-  // Initialise visibility: keep own + top competitors, hide the rest to avoid clutter
   useEffect(() => {
     if (series.length === 0) {
       setHidden(new Set());
       return;
     }
+
     if (series.length <= MAX_DEFAULT_LINES) {
       setHidden(new Set());
       return;
     }
+
     const keep = new Set(series.slice(0, MAX_DEFAULT_LINES).map((s) => s.name));
     setHidden(new Set(series.filter((s) => !keep.has(s.name)).map((s) => s.name)));
   }, [series]);
@@ -245,36 +270,73 @@ export default function RankingHistoryChart({
     });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
-      <div className="absolute inset-0 bg-black/40 dark:bg-black/60" onClick={onClose} />
-      <div className="relative w-full max-w-5xl max-h-[calc(100vh-2rem)] overflow-hidden rounded-2xl border border-[#eef0f3] bg-white shadow-2xl dark:border-[#2a2f3d] dark:bg-[#1c2028]">
-        <div className="flex items-start justify-between gap-4 border-b border-[#eef0f3] px-6 py-5 dark:border-[#2a2f3d]">
-          <div className="min-w-0">
-            <div className={`text-[11px] font-medium uppercase tracking-wider ${textMuted}`}>Ranking History</div>
-            <h3 className={`mt-0.5 truncate text-lg font-semibold ${textPrimary}`}>{keyword.term}</h3>
+    <div>
+      <div className="flex items-center gap-3 mb-6">
+        <button
+          onClick={() => navigate("/keywords")}
+          className={`flex items-center gap-1.5 text-sm ${textMuted} hover:text-[#111827] dark:hover:text-[#e8eaf0] transition-colors`}
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Keywords
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-20 gap-3 text-gray-400 dark:text-[#5c6478]">
+          <div className="spinner" /> Loading…
+        </div>
+      ) : !history ? (
+        <div className="text-center py-20 text-[#9ca3af]">Failed to load keyword</div>
+      ) : (
+        <>
+          <div className="mb-6">
+            <h1 className={`text-2xl font-semibold ${textPrimary}`}>{history.keyword.term}</h1>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center rounded-full bg-[#f3f4f6] px-2 py-0.5 text-[11px] font-semibold text-[#6b7280] dark:bg-[#252b38] dark:text-[#8b93a5]">
-                {keyword.country.toUpperCase()}
+                {history.keyword.country.toUpperCase()}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400">
-                Popularity {keyword.popularity ?? "—"}
+                Popularity {history.keyword.popularity ?? "—"}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
-                Difficulty {keyword.difficulty ?? "—"}
+                Difficulty {history.keyword.difficulty ?? "—"}
               </span>
             </div>
           </div>
-          <button className={btnSecSm} onClick={onClose}>
-            Close
-          </button>
-        </div>
 
-        <div className="max-h-[calc(100vh-9rem)] overflow-y-auto p-6">
-          {loading ? (
-            <div className={`flex justify-center gap-2 py-16 ${textMuted}`}>
-              <div className="spinner" /> Loading history…
-            </div>
-          ) : chartData.length === 0 ? (
+          <div className="mb-8">
+            <div className={`mb-3 text-xs font-medium uppercase tracking-wide ${textMuted}`}>Ads coverage</div>
+
+            {!history.adsCoverage || history.adsCoverage.length === 0 ? (
+              <div className={`rounded-xl border ${borderDefault} px-4 py-3 text-sm ${textMuted}`}>
+                No ads currently target this keyword.
+              </div>
+            ) : (
+              <div className={`overflow-hidden rounded-xl border ${borderDefault}`}>
+                {history.adsCoverage.map((c, i) => (
+                  <button
+                    key={`${c.campaignId}-${c.adGroupId}`}
+                    onClick={() => navigate(`/apple-ads/${c.campaignId}`)}
+                    className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[#fafbfc] dark:hover:bg-[#252b38] ${
+                      i > 0 ? `border-t ${borderDefault}` : ""
+                    }`}
+                  >
+                    <StatusDot status={c.status} />
+                    <div className="min-w-0 flex-1">
+                      <div className={`truncate text-[13px] font-medium ${textPrimary}`}>{c.campaignName}</div>
+                      <div className={`truncate text-[12px] ${textMuted}`}>{c.adGroupName}</div>
+                    </div>
+                    <span className="inline-flex items-center rounded-full bg-[#f3f4f6] px-2 py-0.5 text-[11px] font-semibold text-[#6b7280] dark:bg-[#252b38] dark:text-[#8b93a5]">
+                      {c.matchType}
+                    </span>
+                    <ExternalLink className={`h-3.5 w-3.5 shrink-0 ${textMuted}`} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {chartData.length === 0 ? (
             <div className={`py-16 text-center text-sm ${textMuted}`}>No ranking history yet. Run tracking first.</div>
           ) : (
             <>
@@ -350,7 +412,6 @@ export default function RankingHistoryChart({
                 </ResponsiveContainer>
               </div>
 
-              {/* Interactive legend */}
               <div className="mt-4">
                 <div className="mb-2 flex items-center justify-between">
                   <div className={`text-[11px] font-medium uppercase tracking-wide ${textMuted}`}>
@@ -394,7 +455,7 @@ export default function RankingHistoryChart({
             </>
           )}
 
-          {history?.competitors && history.competitors.length > 0 && (
+          {history.competitors && history.competitors.length > 0 && (
             <div className="mt-8">
               <div className={`mb-3 text-xs font-medium uppercase tracking-wide ${textMuted}`}>
                 All apps ranking for this keyword
@@ -470,8 +531,8 @@ export default function RankingHistoryChart({
               </div>
             </div>
           )}
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
 }

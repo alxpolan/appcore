@@ -309,16 +309,27 @@ export interface KeywordCompetitorRow {
   isOwn: boolean;
 }
 
+export interface KeywordAdsCoverageRow {
+  campaignId: string;
+  campaignName: string;
+  adGroupId: string;
+  adGroupName: string;
+  matchType: string;
+  status: string;
+}
+
 export interface KeywordHistoryData {
   keyword: {
     id: string;
     term: string;
+    country: string;
     popularity: number | null;
     difficulty: number | null;
   };
   ownAppId: string | null;
   rankings: RankingEntry[];
   competitors?: KeywordCompetitorRow[];
+  adsCoverage?: KeywordAdsCoverageRow[];
 }
 
 export interface Suggestion {

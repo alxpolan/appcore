@@ -18,6 +18,7 @@ import { PermissionsProvider, getPermissions } from "./hooks/usePermissions";
 import Dashboard from "./components/dashboard/Dashboard";
 import Suggestions from "./components/suggestions/Suggestions";
 import Keywords from "./components/keywords/Keywords";
+import KeywordDetailPage from "./components/keywords/KeywordDetailPage";
 import Competitors from "./components/competitors/Competitors";
 import CompetitorDetailPage from "./components/competitors/CompetitorDetailPage";
 import Builds from "./components/Builds";
@@ -1667,6 +1668,7 @@ export default function App() {
               />
               <Route path="/suggestions" element={<Suggestions addToast={addToast} />} />
               <Route path="/keywords" element={<Keywords addToast={addToast} isPro={user.plan === "pro"} />} />
+              <Route path="/keywords/:id" element={<KeywordDetailPage addToast={addToast} />} />
               <Route path="/competitors" element={<Competitors addToast={addToast} />} />
               <Route path="/competitors/:id" element={<CompetitorDetailPage addToast={addToast} />} />
               <Route path="/analytics" element={<Analytics addToast={addToast} />} />

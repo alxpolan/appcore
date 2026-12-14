@@ -321,6 +321,21 @@ keywordsRouter.get("/:id/history", async (req, res) => {
     const bundleId = req.query.bundleId as string | undefined;
     const ownApp = bundleId ? await prisma.app.findUnique({ where: { bundleId } }) : null;
 
+    const adsCoverage = ownApp
+      ? await prisma.keywordAdsCoverage.findMany({
+          where: { appId: ownApp.id, term: keyword.term.toLowerCase(), country: keyword.country.toLowerCase() },
+          select: {
+            campaignId: true,
+            campaignName: true,
+            adGroupId: true,
+            adGroupName: true,
+            matchType: true,
+            status: true,
+          },
+          orderBy: { campaignName: "asc" },
+        })
+      : [];
+
     let trackedBundleIds = new Set<string>();
 
     if (ownApp) {
@@ -361,6 +376,7 @@ keywordsRouter.get("/:id/history", async (req, res) => {
       keyword: {
         id: keyword.id,
         term: keyword.term,
+        country: keyword.country,
         popularity: keyword.popularity,
         difficulty: keyword.difficulty,
       },
@@ -373,6 +389,7 @@ keywordsRouter.get("/:id/history", async (req, res) => {
         trackedAt: r.trackedAt,
       })),
       competitors,
+      adsCoverage,
     });
   } catch (err) {
     res.status(500).json({ error: String(err) });

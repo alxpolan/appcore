@@ -75,7 +75,6 @@ interface Props {
   collapsed: Set<string>;
   coveredIds: Set<string>;
   pendingIds: Set<string>;
-  selectedKeyword: Keyword | null;
   sortBy: SortKey;
   sortDir: "asc" | "desc";
   canWrite: boolean;
@@ -98,7 +97,6 @@ export default function KeywordTable({
   collapsed,
   coveredIds,
   pendingIds,
-  selectedKeyword,
   sortBy,
   sortDir,
   canWrite,
@@ -141,7 +139,7 @@ export default function KeywordTable({
     <tr
       key={k.id}
       onClick={() => onRowClick(k)}
-      className={`cursor-pointer hover:bg-gray-50/60 dark:hover:bg-white/[0.03] ${selectedKeyword?.id === k.id ? "!bg-blue-50/60 dark:!bg-blue-900/20" : ""}`}
+      className="cursor-pointer hover:bg-gray-50/60 dark:hover:bg-white/[0.03]"
     >
       <td className={`${TD} font-medium ${textPrimary} truncate`} title={k.term}>
         <span className="inline-flex items-center gap-1.5 min-w-0">
