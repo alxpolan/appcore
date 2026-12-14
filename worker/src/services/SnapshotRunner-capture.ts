@@ -240,6 +240,10 @@ export class SnapshotRunner extends SnapshotRunnerBase {
           await this.eraseDeviceForRetry(device, deviceLabel);
         }
 
+        if (SnapshotRunner.isBuildDatabaseStuck(attempt.output)) {
+          await this.resetDerivedDataForRetry(derivedDataPath, deviceLabel);
+        }
+
         this.push(`[capture] [${deviceLabel}] ${lang} - retrying after failure ...`);
         attempt = await this.runXcodebuild(
           scheme,
@@ -309,9 +313,30 @@ export class SnapshotRunner extends SnapshotRunnerBase {
   static isRunnerLaunchFailure(output: string | undefined): boolean {
     if (!output) return false;
 
-    return /failed to launch .*xctrunner|failed to install or launch the test runner|application failed preflight checks/i.test(
+    return /failed to launch .*xctrunner|failed to install or launch the test runner|application failed preflight checks|timed out trying to boot simulator/i.test(
       output,
     );
+  }
+
+  static isBuildDatabaseStuck(output: string | undefined): boolean {
+    if (!output) return false;
+
+    return /database is locked|unable to attach DB|failed to deserialize .*task context|mkstemp: No such file or directory/i.test(
+      output,
+    );
+  }
+
+  private async resetDerivedDataForRetry(derivedDataPath: string, deviceLabel: string): Promise<void> {
+    this.push(`[capture] [${deviceLabel}] build database stuck - wiping derived data at ${derivedDataPath} ...`);
+
+    try {
+      fs.rmSync(path.join(derivedDataPath, "Build"), { recursive: true, force: true });
+      fs.rmSync(path.join(derivedDataPath, "Index.noindex"), { recursive: true, force: true });
+    } catch (err) {
+      this.push(
+        `[capture] [${deviceLabel}] Warning: could not reset derived data: ${err instanceof Error ? err.message : err}`,
+      );
+    }
   }
 
   private async runXcodebuild(
