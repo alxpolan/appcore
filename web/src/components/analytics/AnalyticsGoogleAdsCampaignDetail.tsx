@@ -1,12 +1,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Ban, Megaphone, Pause, Play, ChevronDown, ChevronRight, ChevronUp, ChevronsUpDown, X, CircleDollarSign, DollarSign, Download, Eye, Link2, MousePointerClick, Percent, Receipt, Tag, TrendingUp } from "lucide-react";
+import { Ban, Megaphone, Pause, Play, ChevronDown, ChevronRight, ChevronUp, ChevronsUpDown, X, CircleDollarSign, DollarSign, Download, Eye, Link2, MousePointerClick, Percent, Receipt, Tag, TrendingUp } from "lucide-react";
 import { apiPatch, useApi } from "../../hooks/useApi";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useCountryBreakdown } from "../../hooks/useCountryBreakdown";
 import type { GoogleAdsAppleRevenueResponse, GoogleAdsCampaign, GoogleAdsCampaignDetail, GoogleAdsCountryBreakdownResponse, GoogleAdsCountryStats, GoogleAdsDailySpendResponse, GoogleAdsNegativesResponse, GoogleAdsSearchTermsResponse, GoogleAdsStats } from "../../types";
-import { TD, TH, borderDefault, btnSecSm, pageTitle, textMuted, textPrimary } from "../../styles";
+import { TD, TH, borderDefault, btnSecSm, pageTitle, textMuted, textPrimary, textSecondary } from "../../styles";
 import { countryName, fmtMoney, fmtNumber, fmtPct, rateTrafficColor } from "../../utils/formatters";
 import { type RangeKey, RANGE_OPTIONS, rangeLabel, rangeToParams } from "../../utils/analyticsRange";
 import {
@@ -386,14 +386,21 @@ export default function AnalyticsGoogleAdsCampaignDetail({ addToast }: Props) {
   }, [adGroups, expandedAdGroup, kwFilter, kwSortCol, kwSortDir]);
 
   return (
-    <div className="max-w-[1440px] mx-auto">
-      <div className="flex items-center gap-3 mb-6">
+    <>
+      <div
+        className={`sticky top-[-16px] sm:top-[-24px] z-20 -mt-4 sm:-mt-6 -mx-4 sm:-mx-7 px-4 sm:px-7 flex items-center gap-2 text-[14px] py-3 bg-[#fafbfc] dark:bg-[#1c2028] border-b ${borderDefault} min-w-0 ${textSecondary}`}
+      >
         <button
-          onClick={() => navigate(-1)}
-          className={`p-1.5 rounded-lg hover:bg-[#f3f4f6] dark:hover:bg-[#252b38] transition-colors ${textMuted}`}
+          onClick={() => navigate("/google-ads")}
+          className="hover:text-[#111827] dark:hover:text-[#e8eaf0] transition-colors shrink-0"
         >
-          <ArrowLeft className="w-4 h-4" />
+          Google Ads
         </button>
+        <span className={textMuted}>/</span>
+        <span className={`font-medium ${textPrimary} truncate`}>{campaign?.name ?? "Campaign"}</span>
+      </div>
+      <div className="max-w-[1440px] mx-auto">
+      <div className="flex items-center gap-3 mb-6 mt-6">
         <div className={`w-9 h-9 rounded-xl bg-black flex items-center justify-center shrink-0`}>
           <Megaphone className="w-4 h-4 text-white" />
         </div>
@@ -932,5 +939,6 @@ export default function AnalyticsGoogleAdsCampaignDetail({ addToast }: Props) {
           document.body,
         )}
     </div>
+    </>
   );
 }
