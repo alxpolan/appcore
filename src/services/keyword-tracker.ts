@@ -53,7 +53,7 @@ export class KeywordTracker {
 
       const terms = [...new Set(tracked.map((k) => k.term))];
       const countries = [...new Set(tracked.map((k) => k.country))];
-      const keywords = await this.searchAds.getKeywordPopularity(terms, countries, ownApp?.trackId?.toString() ?? null);
+      const keywords = await this.searchAds.getKeywordPopularity(terms, countries);
 
       for (const kw of keywords) {
         this.searchAdsPopularity.set(`${kw.keyword.toLowerCase()}@${kw.country}`, kw.popularity);

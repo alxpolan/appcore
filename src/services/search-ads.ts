@@ -108,14 +108,13 @@ export class AppleSearchAdsClient {
     return this.accessToken;
   }
 
-  async getKeywordPopularity(terms: string[], countriesOrRegions: string[], adamId?: string | null): Promise<KeywordInsight[]> {
-    if (!adamId) return [];
+  async getKeywordPopularity(terms: string[], countriesOrRegions: string[]): Promise<KeywordInsight[]> {
 
     const results: KeywordInsight[] = [];
 
     for (const country of countriesOrRegions) {
       try {
-        const webResults = await fetchWebKeywordPopularities(adamId, terms, [country.toUpperCase()]);
+        const webResults = await fetchWebKeywordPopularities(terms, [country.toUpperCase()]);
 
         for (const r of webResults) {
           results.push({ keyword: r.term, country: country.toLowerCase(), popularity: r.popularity });

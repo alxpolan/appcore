@@ -1,7 +1,9 @@
 import axios from "./utils/http";
+import { env } from "../config";
 import { WebSessionExpiredError } from "./asc-web-analytics";
 import { DESKTOP_CHROME_USER_AGENT } from "./utils/browser-ua";
 import { getAppleAdsSessionCookies } from "./apple-ads-web-session";
+import { withAppleSessionRefresh } from "./apple-session-refresh";
 
 const GRAPHQL_URL = "https://app-ads.apple.com/booking/graphql";
 const MAX_TERMS_PER_REQUEST = 100;
@@ -30,6 +32,10 @@ export interface WebKeywordPopularity {
   matchType: string;
 }
 
+export function probeAppleAdsWebSession(): Promise<WebKeywordPopularity[]> {
+  return fetchWebKeywordPopularitiesOnce(getAppleAdsSessionCookies(), env.APPLE_ADS_POPULARITY_ADAM_ID, ["probe"], []);
+}
+
 async function fetchWebKeywordPopularitiesBatch(
   adamId: string,
   keywordTerms: string[],
@@ -37,8 +43,17 @@ async function fetchWebKeywordPopularitiesBatch(
 ): Promise<WebKeywordPopularity[]> {
   if (keywordTerms.length === 0) return [];
 
-  const cookies = getAppleAdsSessionCookies();
+  return withAppleSessionRefresh("appleAds", getAppleAdsSessionCookies(), (cookies) =>
+    fetchWebKeywordPopularitiesOnce(cookies, adamId, keywordTerms, storefronts),
+  );
+}
 
+async function fetchWebKeywordPopularitiesOnce(
+  cookies: string,
+  adamId: string,
+  keywordTerms: string[],
+  storefronts: string[],
+): Promise<WebKeywordPopularity[]> {
   if (!cookies) {
     throw new WebSessionExpiredError("No Apple Ads web session configured");
   }
@@ -89,10 +104,10 @@ function sleep(ms: number): Promise<void> {
 }
 
 export async function fetchWebKeywordPopularities(
-  adamId: string,
   keywordTerms: string[],
   storefronts: string[] = [],
 ): Promise<WebKeywordPopularity[]> {
+  const adamId = env.APPLE_ADS_POPULARITY_ADAM_ID;
   const chunks: string[][] = [];
 
   for (let i = 0; i < keywordTerms.length; i += MAX_TERMS_PER_REQUEST) {

@@ -64,6 +64,7 @@ const envSchema = z.object({
   ASC_WEB_LOGIN_EMAIL: z.string().optional(),
   ASC_WEB_LOGIN_PASSWORD: z.string().optional(),
   APPLE_ADS_WEB_COOKIES: z.string().optional(),
+  APPLE_ADS_POPULARITY_ADAM_ID: z.string().default("6761712226"),
   TWILIO_ACCOUNT_SID: z.string().optional(),
   TWILIO_AUTH_TOKEN: z.string().optional(),
   TWILIO_PHONE_NUMBER: z.string().optional(),
