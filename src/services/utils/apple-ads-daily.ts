@@ -6,11 +6,11 @@ export interface AppleAdsDailyStats {
   installs: number;
 }
 
-export function aggregateDailyStats(rows: any[], campaignId?: string): AppleAdsDailyStats[] {
+function aggregateDailyStatsBy(rows: any[], idOf: (row: any) => unknown, targetId?: string): AppleAdsDailyStats[] {
   const byDate = new Map<string, AppleAdsDailyStats>();
   const zero = (date: string): AppleAdsDailyStats => ({ date, spend: 0, impressions: 0, taps: 0, installs: 0 });
   for (const row of rows) {
-    if (campaignId != null && String(row.metadata?.campaignId) !== campaignId) continue;
+    if (targetId != null && String(idOf(row)) !== targetId) continue;
     for (const day of row.granularity ?? []) {
       const date = String(day.date ?? "").slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
@@ -25,6 +25,14 @@ export function aggregateDailyStats(rows: any[], campaignId?: string): AppleAdsD
   }
 
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function aggregateDailyStats(rows: any[], campaignId?: string): AppleAdsDailyStats[] {
+  return aggregateDailyStatsBy(rows, (row) => row.metadata?.campaignId, campaignId);
+}
+
+export function aggregateAdGroupDailyStats(rows: any[], adGroupId?: string): AppleAdsDailyStats[] {
+  return aggregateDailyStatsBy(rows, (row) => row.metadata?.adGroupId, adGroupId);
 }
 
 export function mergeDailyStatsLists(lists: AppleAdsDailyStats[][]): AppleAdsDailyStats[] {

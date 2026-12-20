@@ -8,6 +8,7 @@ import {
   listAppleAdsSearchTerms,
   getAppleAdsCampaignDetail,
   getAppleAdsAdGroupResource,
+  getAppleAdsAdGroupDailyStats,
   getAppleAdsDailyStats,
   mergeDailyStatsLists,
   resolveAppleAdsRange,
@@ -449,6 +450,41 @@ appleAdsCampaignsRouter.get("/campaigns/:campaignId/daily-spend", loadTeamSettin
       body: err?.response?.data,
     });
     res.status(500).json({ error: "Failed to load daily campaign spend from Apple Search Ads" });
+  }
+});
+
+appleAdsCampaignsRouter.get("/campaigns/:campaignId/adgroups/:adGroupId/daily-spend", loadTeamSettings, async (req, res) => {
+  const s = req.teamSettings;
+
+  if (appleAdsKeyMissing(s)) {
+    res.status(400).json({ error: "Apple Search Ads is not connected" });
+
+    return;
+  }
+
+  try {
+    const range = resolveAppleAdsRange(req.query);
+    const days = await getAppleAdsAdGroupDailyStats(
+      await orgCredsForCampaign(req.user!.teamId, appleAdsKeyCreds(s), req.params.campaignId as string),
+      req.params.campaignId as string,
+      req.params.adGroupId as string,
+      range,
+    );
+
+    res.json({ days, startDate: range.startDate, endDate: range.endDate });
+  } catch (err: any) {
+    if (err instanceof AppleAdsCampaignNotFoundError) {
+      res.status(404).json({ error: err.message });
+
+      return;
+    }
+
+    logger.error("[apple-ads] ad group daily spend fetch error", {
+      err: String(err?.message ?? err),
+      status: err?.response?.status,
+      body: err?.response?.data,
+    });
+    res.status(500).json({ error: "Failed to load daily ad group spend from Apple Search Ads" });
   }
 });
 

@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
-  ArrowLeft,
   Ban,
   Megaphone,
   MousePointerClick,
@@ -11,6 +10,9 @@ import {
   Receipt,
   Percent,
   CircleDollarSign,
+  DollarSign,
+  Eye,
+  TrendingUp,
 } from "lucide-react";
 import { useApi } from "../../hooks/useApi";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -19,10 +21,11 @@ import AdGroupKeywordsPanel from "./AdGroupKeywordsPanel";
 import AppleAdsAdGroupSettingsModal from "./AppleAdsAdGroupSettingsModal";
 import AppleAdsMilestoneRows from "./AppleAdsMilestoneRows";
 import AppleAdsNegativesModal, { type NegativesModalTarget } from "./AppleAdsNegativesModal";
+import AppleAdsCampaignChart from "./AppleAdsCampaignChart";
 import { StatCard } from "../StatCard";
 import { StatusDot } from "../StatusDot";
 import { STAT_HEADERS, StatCells } from "./AppleAdsStatCells";
-import { TD, TH, borderDefault, btnSecSm, pageTitle, textMuted, textPrimary } from "../../styles";
+import { TD, TH, borderDefault, btnPrimary, pageTitle, textMuted, textPrimary, textSecondary } from "../../styles";
 import { fmtMoney, fmtNumber, fmtPct } from "../../utils/formatters";
 import { type RangeKey, RANGE_OPTIONS, rangeLabel, rangeToParams } from "../../utils/analyticsRange";
 import type {
@@ -30,6 +33,7 @@ import type {
   AppleAdsCampaignDetail,
   AppleAdsCampaignMilestonesResponse,
   AppleAdsCampaignRevenue,
+  AppleAdsDailySpendResponse,
   AppleAdsNegativesResponse,
   AppleAdsRevenueBucket,
   AppleAdsSearchTermsResponse,
@@ -62,11 +66,11 @@ export default function AnalyticsAdsAdGroupDetail({ addToast }: Props) {
   const group = detail?.adGroups.find((g) => g.id === adGroupId) ?? null;
   const [showSettings, setShowSettings] = useState(false);
 
-  const { data: revenueData, loading: revenueLoading } = useApi<AppleAdsCampaignRevenue>(
-    `/apple-ads/campaign-revenue${query}`,
-    [query],
-    true,
-  );
+  const {
+    data: revenueData,
+    loading: revenueLoading,
+    error: revenueError,
+  } = useApi<AppleAdsCampaignRevenue>(`/apple-ads/campaign-revenue${query}`, [query], true);
   const groupRevenue = useMemo(() => {
     if (!group) return undefined;
     const byKeyword = revenueData?.byCampaign[campaignId ?? ""]?.byKeyword;
@@ -74,6 +78,54 @@ export default function AnalyticsAdsAdGroupDetail({ addToast }: Props) {
     const proceeds = txns.reduce((sum, t) => sum + (t.proceedsUsd ?? 0), 0);
     return { txns, proceeds };
   }, [group, revenueData, campaignId]);
+
+  const {
+    data: dailySpend,
+    loading: dailySpendLoading,
+    error: dailySpendError,
+  } = useApi<AppleAdsDailySpendResponse>(
+    `/apple-ads/campaigns/${campaignId}/adgroups/${adGroupId}/daily-spend${query}`,
+    [campaignId, adGroupId, query],
+    true,
+  );
+
+  const statDays = useMemo(() => {
+    const raw = dailySpend?.days ?? [];
+    const byDate = new Map(raw.map((d) => [d.date, d]));
+    const proceedsByDate = new Map<string, number>();
+
+    for (const t of groupRevenue?.txns ?? []) {
+      const key = (t.cohortDate ?? t.date).slice(0, 10);
+      proceedsByDate.set(key, (proceedsByDate.get(key) ?? 0) + t.proceedsUsd);
+    }
+
+    const start = dailySpend?.startDate ?? raw[0]?.date;
+    const end = dailySpend?.endDate ?? raw[raw.length - 1]?.date;
+
+    if (!start || !end) return [];
+
+    const points: { spend: number; impressions: number; taps: number; installs: number; proceeds: number }[] = [];
+
+    for (
+      let cursor = new Date(`${start}T00:00:00Z`);
+      cursor <= new Date(`${end}T00:00:00Z`);
+      cursor.setUTCDate(cursor.getUTCDate() + 1)
+    ) {
+      const key = cursor.toISOString().slice(0, 10);
+      const d = byDate.get(key);
+
+      points.push({
+        spend: d?.spend ?? 0,
+        impressions: d?.impressions ?? 0,
+        taps: d?.taps ?? 0,
+        installs: d?.installs ?? 0,
+        proceeds: proceedsByDate.get(key) ?? 0,
+      });
+    }
+
+    return points;
+  }, [dailySpend, groupRevenue]);
+  const lastDayOpen = (dailySpend?.endDate ?? "") >= new Date().toISOString().slice(0, 10);
 
   const revenueByKeyword = useMemo(() => {
     if (!group) return undefined;
@@ -111,14 +163,25 @@ export default function AnalyticsAdsAdGroupDetail({ addToast }: Props) {
   const currency = group?.currency ?? campaign?.currency ?? "USD";
 
   return (
-    <div className="max-w-[1440px] mx-auto">
-      <div className="flex items-center gap-3 mb-6">
+    <>
+      <div
+        className={`sticky top-[-16px] sm:top-[-24px] z-20 -mt-4 sm:-mt-6 -mx-4 sm:-mx-7 px-4 sm:px-7 flex items-center gap-2 text-[14px] py-3 bg-[#fafbfc] dark:bg-[#1c2028] border-b ${borderDefault} min-w-0 ${textSecondary}`}
+      >
+        <Link to="/apple-ads" className="hover:text-[#111827] dark:hover:text-[#e8eaf0] transition-colors shrink-0">
+          Apple Ads
+        </Link>
+        <span className={textMuted}>/</span>
         <Link
           to={`/apple-ads/${campaignId}`}
-          className={`p-1.5 rounded-lg hover:bg-[#f3f4f6] dark:hover:bg-[#252b38] transition-colors ${textMuted}`}
+          className="hover:text-[#111827] dark:hover:text-[#e8eaf0] transition-colors truncate"
         >
-          <ArrowLeft className="w-4 h-4" />
+          {campaign?.name ?? "Campaign"}
         </Link>
+        <span className={textMuted}>/</span>
+        <span className={`font-medium ${textPrimary} truncate`}>{group?.name ?? "Ad Group"}</span>
+      </div>
+      <div className="max-w-[1440px] mx-auto">
+      <div className="flex items-center gap-3 mb-6 mt-6">
         <div className={`w-9 h-9 rounded-xl bg-black flex items-center justify-center shrink-0`}>
           <Megaphone className="w-4 h-4 text-white" />
         </div>
@@ -130,7 +193,7 @@ export default function AnalyticsAdsAdGroupDetail({ addToast }: Props) {
           {campaign && <div className={`text-[12px] ${textMuted} truncate`}>{campaign.name}</div>}
         </div>
         {group && (
-          <button onClick={() => setShowSettings(true)} className={`${btnSecSm} ml-auto`}>
+          <button onClick={() => setShowSettings(true)} className={`${btnPrimary} ml-auto`}>
             <Settings className="w-3.5 h-3.5" /> {canManageTeam ? "Settings" : "View targeting"}
           </button>
         )}
@@ -177,46 +240,97 @@ export default function AnalyticsAdsAdGroupDetail({ addToast }: Props) {
             label="Spend"
             value={fmtMoney(group.spend, group.currency ?? currency)}
             sub={rangeLabel(range)}
-            icon={<CircleDollarSign className="w-4 h-4" />}
+            sparkline={statDays.map((d) => d.spend)}
+            icon={<DollarSign className="w-4 h-4" />}
             color="#f59e0b"
+            dashedTail={lastDayOpen}
+          />
+          <StatCard
+            label="Impressions"
+            value={fmtNumber(group.impressions)}
+            sub={rangeLabel(range)}
+            sparkline={statDays.map((d) => d.impressions)}
+            icon={<Eye className="w-4 h-4" />}
+            color="#0ea5e9"
+            dashedTail={lastDayOpen}
           />
           <StatCard
             label="Taps"
             value={fmtNumber(group.taps)}
             sub={rangeLabel(range)}
+            sparkline={statDays.map((d) => d.taps)}
             icon={<MousePointerClick className="w-4 h-4" />}
             color="#6366f1"
+            dashedTail={lastDayOpen}
+          />
+          <StatCard
+            label="TTR"
+            value={group.ttr != null ? fmtPct(group.ttr * 100) : "—"}
+            sub="Taps / Impressions"
+            sparkline={statDays.map((d) => (d.impressions > 0 ? (d.taps / d.impressions) * 100 : 0))}
+            icon={<TrendingUp className="w-4 h-4" />}
+            color="#8b5cf6"
+            dashedTail={lastDayOpen}
           />
           <StatCard
             label="Installs"
             value={fmtNumber(group.installs)}
             sub={rangeLabel(range)}
+            sparkline={statDays.map((d) => d.installs)}
             icon={<Download className="w-4 h-4" />}
             color="#10b981"
+            dashedTail={lastDayOpen}
           />
           <StatCard
             label="Avg CPT"
             value={fmtMoney(group.avgCpt, group.currency ?? currency)}
             sub="Spend / Taps"
+            sparkline={statDays.map((d) => (d.taps > 0 ? d.spend / d.taps : 0))}
             icon={<Tag className="w-4 h-4" />}
             color="#14b8a6"
+            dashedTail={lastDayOpen}
           />
           <StatCard
             label="Avg CPA"
             value={fmtMoney(group.avgCpa, group.currency ?? currency)}
             sub="Spend / Installs"
+            sparkline={statDays.map((d) => (d.installs > 0 ? d.spend / d.installs : 0))}
             icon={<Receipt className="w-4 h-4" />}
-            color="#f43d5e"
+            color="#f43f5e"
+            dashedTail={lastDayOpen}
+          />
+          <StatCard
+            label="Conv. Rate"
+            value={group.conversionRate != null ? fmtPct(group.conversionRate * 100) : "—"}
+            sub="Installs / Taps"
+            sparkline={statDays.map((d) => (d.taps > 0 ? (d.installs / d.taps) * 100 : 0))}
+            icon={<Percent className="w-4 h-4" />}
+            color="#D94412"
+            dashedTail={lastDayOpen}
           />
           <StatCard
             label="Proceeds"
-            value={revenueLoading ? "…" : fmtMoney(groupRevenue?.proceeds ?? 0, "USD")}
+            value={revenueLoading ? "—" : revenueError || !groupRevenue ? "—" : fmtMoney(groupRevenue.proceeds, "USD")}
             sub={rangeLabel(range)}
-            icon={<Percent className="w-4 h-4" />}
+            sparkline={statDays.map((d) => d.proceeds)}
+            icon={<CircleDollarSign className="w-4 h-4" />}
             color="#16a34a"
+            dashedTail={lastDayOpen}
           />
         </div>
       )}
+
+      <AppleAdsCampaignChart
+        spendDays={dailySpend?.days}
+        startDate={dailySpend?.startDate}
+        endDate={dailySpend?.endDate}
+        revenue={groupRevenue ? { transactions: groupRevenue.txns } : undefined}
+        currency={currency}
+        loading={!!dailySpendLoading || revenueLoading}
+        error={!!dailySpendError}
+        revenueError={!!revenueError}
+        campaignId={campaignId && adGroupId ? `${campaignId}-${adGroupId}` : undefined}
+      />
 
       <div
         className={`bg-white dark:bg-[#1c2028] border ${borderDefault} rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2)] mb-5`}
@@ -346,5 +460,6 @@ export default function AnalyticsAdsAdGroupDetail({ addToast }: Props) {
         />
       )}
     </div>
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import axios from "./utils/http";
 import { logger } from "../config";
-import { aggregateDailyStats, type AppleAdsDailyStats } from "./utils/apple-ads-daily";
+import { aggregateAdGroupDailyStats, aggregateDailyStats, type AppleAdsDailyStats } from "./utils/apple-ads-daily";
 import { API_BASE, authedHeaders, fetchAppleAdsAccessToken, throwIfAppleError } from "./apple-ads-auth";
 import type {
   AppleAdsAdGroup,
@@ -332,6 +332,46 @@ export async function listAppleAdsAdGroups(
         ...statsFromTotal(totalsFromRow(row)),
       };
     });
+}
+
+export async function getAppleAdsAdGroupDailyStats(
+  creds: AppleAdsCredentials,
+  campaignId: string,
+  adGroupId: string,
+  range: AppleAdsReportRange = resolveAppleAdsRange({}),
+): Promise<AppleAdsDailyStats[]> {
+  const accessToken = await fetchAppleAdsAccessToken(creds);
+  const headers = authedHeaders(accessToken, creds.orgId);
+
+  const fetchChunk = async (startTime: string, endTime: string): Promise<any[]> => {
+    const reportRes = await axios.post<any>(
+      `${API_BASE}/reports/campaigns/${campaignId}/adgroups`,
+      {
+        startTime,
+        endTime,
+        selector: {
+          orderBy: [{ field: "adGroupId", sortOrder: "ASCENDING" }],
+          conditions: [{ field: "adGroupId", operator: "EQUALS", values: [adGroupId] }],
+          pagination: { offset: 0, limit: 1000 },
+        },
+        granularity: "DAILY",
+        timeZone: "UTC",
+        returnRecordsWithNoMetrics: true,
+        returnRowTotals: false,
+        returnGrandTotals: false,
+      },
+      { headers },
+    );
+
+    return rowsFromReport(reportRes.data);
+  };
+
+  const chunks = await Promise.all(splitReportSpan(range).map((chunk) => fetchChunk(chunk.startDate, chunk.endDate)));
+  const rows = mergeReportRows(chunks.flat(), (row) =>
+    row.metadata?.adGroupId != null ? String(row.metadata.adGroupId) : undefined,
+  );
+
+  return aggregateAdGroupDailyStats(rows, adGroupId);
 }
 
 export async function listAppleAdsKeywords(
