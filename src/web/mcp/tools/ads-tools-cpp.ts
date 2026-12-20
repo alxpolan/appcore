@@ -7,6 +7,7 @@ import {
   listAppleAdsAds,
   listAppleAdsProductPages,
   resolveAppOrgByAdamId,
+  updateAppleAdsAd,
 } from "../../../services/apple-ads";
 import { jsonResult, requireTeamAdmin, textResult } from "./shared";
 import {
@@ -112,10 +113,13 @@ export function registerAppleAdsCppTools(server: McpServer, userId: string) {
     {
       description:
         "Connect a Custom Product Page to an Apple Search Ads ad group, so ads in that ad group link to that " +
-        "page instead of the app's default product page. Each ad group can only have one Custom Product Page: " +
-        "if the ad group already has one, this swaps it for the new one; otherwise it creates the assignment. " +
-        "Get productPageId from list_ads_product_pages (match by name to a page made with create_cpp_page) and " +
-        "campaignId/adGroupId from get_ads_campaign_detail. Requires team admin rights.",
+        "page instead of the app's default product page. Each ad group can only have one ENABLED Custom " +
+        "Product Page ad: if the ad group already has one on a different page, Apple's API has no way to " +
+        "repoint an existing ad's creative, so this creates a new ad on the new page and pauses the old ad " +
+        "(returned as replacedAdId) instead of swapping it in place; otherwise it creates the assignment " +
+        "directly. Use update_ads_ad to clean up or re-enable a replaced ad. Get productPageId from " +
+        "list_ads_product_pages (match by name to a page made with create_cpp_page) and campaignId/adGroupId " +
+        "from get_ads_campaign_detail. Requires team admin rights.",
       inputSchema: {
         campaignId: z.string().describe("Apple Search Ads campaign ID (numeric string)."),
         adGroupId: z.string().describe("Apple Search Ads ad group ID (numeric string)."),
@@ -153,6 +157,45 @@ export function registerAppleAdsCppTools(server: McpServer, userId: string) {
         return jsonResult(result);
       } catch (err) {
         return adsError("assign_cpp_to_ads_ad_group", err);
+      }
+    },
+  );
+
+  registerAdsMutatingTool(
+    server,
+    userId,
+    "update_ads_ad",
+    {
+      description:
+        "Pause, resume, or rename a single ad within an Apple Search Ads ad group. Apple's API does not " +
+        "support changing which creative an existing ad points to — use assign_cpp_to_ads_ad_group to attach " +
+        "a different Custom Product Page (it creates a new ad and pauses the old one); use this tool to pause " +
+        "or clean up the ad it leaves behind. Get adId from list_ads_ad_group_ads. Requires team admin rights.",
+      inputSchema: {
+        campaignId: z.string().describe("Apple Search Ads campaign ID (numeric string)."),
+        adGroupId: z.string().describe("Apple Search Ads ad group ID (numeric string)."),
+        adId: z.string().describe("Apple Search Ads ad ID (numeric string), from list_ads_ad_group_ads."),
+        name: z.string().optional().describe("New label for the ad."),
+        status: z.enum(["ENABLED", "PAUSED"]).optional().describe("Pause or resume the ad."),
+      },
+    },
+    async ({ campaignId, adGroupId, adId, name, status }) => {
+      const ctx = await getCampaignAppleAdsContext(userId, campaignId);
+      if ("error" in ctx) return textResult(ctx.error);
+
+      const adminError = await requireTeamAdmin(userId, ctx.teamId, "Updating an Apple Search Ads ad");
+      if (adminError) return adminError;
+
+      if (name == null && status == null) {
+        return textResult("Pass at least one of name or status to update.");
+      }
+
+      try {
+        const ad = await updateAppleAdsAd(ctx.creds, campaignId, adGroupId, adId, { name, status });
+
+        return jsonResult({ ad });
+      } catch (err) {
+        return adsError("update_ads_ad", err);
       }
     },
   );

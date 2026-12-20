@@ -125,16 +125,15 @@ export async function createAppleAdsAd(
   return toAd(created);
 }
 
-export async function updateAppleAdsAdCreative(
+export async function updateAppleAdsAd(
   creds: AppleAdsCredentials,
   campaignId: string,
   adGroupId: string,
   adId: string,
-  patch: { creativeId?: string; name?: string; status?: "ENABLED" | "PAUSED" },
+  patch: { name?: string; status?: "ENABLED" | "PAUSED" },
 ): Promise<AppleAdsAd> {
   const body: Record<string, unknown> = {};
 
-  if (patch.creativeId != null) body.creativeId = Number(patch.creativeId);
   if (patch.name != null) body.name = patch.name;
   if (patch.status != null) body.status = patch.status;
 
@@ -160,24 +159,36 @@ export async function assignCustomProductPageToAdGroup(
   productPageId: string,
   name: string,
   status: "ENABLED" | "PAUSED",
-): Promise<{ ad: AppleAdsAd; creative: AppleAdsCreative }> {
+): Promise<{ ad: AppleAdsAd; creative: AppleAdsCreative; replacedAdId: string | null }> {
   const existingCreatives = await listAppleAdsCreatives(creds);
   const reusableCreative = existingCreatives.find((row) => row.productPageId === productPageId);
   const creative = reusableCreative ?? (await createAppleAdsCreative(creds, adamId, productPageId, name));
   const existingAds = await listAppleAdsAds(creds, campaignId, adGroupId);
   const existingCppAd = existingAds.find((row) => row.creativeType === "CUSTOM_PRODUCT_PAGE");
 
-  if (existingCppAd) {
-    const ad = await updateAppleAdsAdCreative(creds, campaignId, adGroupId, existingCppAd.id, {
-      creativeId: creative.id,
-      name,
-      status,
-    });
+  if (existingCppAd && existingCppAd.creativeId === creative.id) {
+    const ad = await updateAppleAdsAd(creds, campaignId, adGroupId, existingCppAd.id, { name, status });
 
-    return { ad, creative };
+    return { ad, creative, replacedAdId: null };
   }
 
-  const ad = await createAppleAdsAd(creds, campaignId, adGroupId, creative.id, name, status);
+  if (!existingCppAd) {
+    const ad = await createAppleAdsAd(creds, campaignId, adGroupId, creative.id, name, status);
 
-  return { ad, creative };
+    return { ad, creative, replacedAdId: null };
+  }
+
+  const previousStatus = existingCppAd.status as "ENABLED" | "PAUSED";
+
+  await updateAppleAdsAd(creds, campaignId, adGroupId, existingCppAd.id, { status: "PAUSED" });
+
+  try {
+    const ad = await createAppleAdsAd(creds, campaignId, adGroupId, creative.id, name, status);
+
+    return { ad, creative, replacedAdId: existingCppAd.id };
+  } catch (err) {
+    await updateAppleAdsAd(creds, campaignId, adGroupId, existingCppAd.id, { status: previousStatus }).catch(() => {});
+
+    throw err;
+  }
 }
