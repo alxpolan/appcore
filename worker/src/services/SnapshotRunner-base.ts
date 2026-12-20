@@ -315,7 +315,8 @@ export abstract class SnapshotRunnerBase {
         await execAsync(`xcrun simctl shutdown "${udid}"`, { timeout: 30_000 }).catch(() => undefined);
         await this.waitForSimulatorShutdown(udid);
         await execAsync(`xcrun simctl erase "${udid}"`, { timeout: 60_000 });
-        await execAsync(`xcrun simctl bootstatus "${udid}" -b`, { timeout: 120_000 });
+        await execAsync(`xcrun simctl boot "${udid}"`, { timeout: 30_000 });
+        await this.waitForSimulatorBoot(udid);
         await execAsync(`xcrun simctl ui "${udid}" appearance ${appearance}`);
         await execAsync(`xcrun simctl shutdown "${udid}"`);
         await this.waitForSimulatorShutdown(udid);
@@ -325,20 +326,39 @@ export abstract class SnapshotRunnerBase {
     }
   }
 
+  private async simulatorState(udid: string): Promise<string | null> {
+    const { stdout } = await execAsync("xcrun simctl list devices --json", { timeout: 10_000 });
+    const data = JSON.parse(stdout) as Record<string, unknown>;
+    const devices = Object.values(data.devices as Record<string, unknown[]>).flat() as Array<{
+      udid: string;
+      state: string;
+    }>;
+
+    return devices.find((d) => d.udid === udid)?.state ?? null;
+  }
+
+  protected async waitForSimulatorBoot(udid: string, timeoutMs = 120_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+
+    while (Date.now() < deadline) {
+      const state = await this.simulatorState(udid).catch(() => null);
+
+      if (state === "Booted") return;
+
+      await new Promise((r) => setTimeout(r, 1_000));
+    }
+
+    throw new Error(`Timed out waiting for simulator ${udid} to boot`);
+  }
+
   protected async waitForSimulatorShutdown(udid: string, timeoutMs = 30_000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
 
     while (Date.now() < deadline) {
       try {
-        const { stdout } = await execAsync("xcrun simctl list devices --json", { timeout: 10_000 });
-        const data = JSON.parse(stdout) as Record<string, unknown>;
-        const devices = Object.values(data.devices as Record<string, unknown[]>).flat() as Array<{
-          udid: string;
-          state: string;
-        }>;
-        const device = devices.find((d) => d.udid === udid);
+        const state = await this.simulatorState(udid);
 
-        if (!device || device.state === "Shutdown") return;
+        if (!state || state === "Shutdown") return;
       } catch {
         return;
       }
