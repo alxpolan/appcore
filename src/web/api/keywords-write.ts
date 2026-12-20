@@ -70,7 +70,7 @@ keywordsRouter.post("/", bundleAccess("body", "bundleId"), async (req, res) => {
       try {
         const tracker = new KeywordTracker(ownApp.bundleId, normalizedCountry);
 
-        await tracker.trackKeywordRanking(term, normalizedCountry);
+        await tracker.trackNewKeyword(term, normalizedCountry);
       } catch (trackErr) {
         logger.warn(`[keywords/add] Background ranking fetch failed for "${term}"`, {
           error: String(trackErr),

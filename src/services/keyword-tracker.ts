@@ -3,6 +3,7 @@ import type { EffectiveSettings } from "../config";
 import { AppStoreScraper } from "./appstore-scraper";
 import { AppleSearchAdsClient } from "./search-ads";
 import { normalizeLanguage } from "./app-store-markets";
+import { fetchBatchedKeywordPopularity } from "./keyword-popularity-batch";
 
 export class KeywordTracker {
   private searchAds: AppleSearchAdsClient | null = null;
@@ -88,7 +89,37 @@ export class KeywordTracker {
     return normalized.length;
   }
 
+  private async fetchSingleKeywordPopularity(keywordTerm: string, country: string): Promise<number | null> {
+    if (!this.searchAds) return null;
+
+    try {
+      return await fetchBatchedKeywordPopularity(keywordTerm, country);
+    } catch (error) {
+      logger.warn(`Failed to fetch Apple Ads popularity for new keyword "${keywordTerm}" (${country})`, {
+        error: error instanceof Error ? error.message : error,
+      });
+
+      return null;
+    }
+  }
+
   async trackKeywordRanking(keywordTerm: string, country = this.country): Promise<number | null> {
+    return this.trackRanking(keywordTerm, country, async () => {
+      const searchAdsData = await this.fetchSearchAdsData();
+
+      return searchAdsData.get(`${keywordTerm.toLowerCase()}@${country}`) ?? null;
+    });
+  }
+
+  async trackNewKeyword(keywordTerm: string, country = this.country): Promise<number | null> {
+    return this.trackRanking(keywordTerm, country, () => this.fetchSingleKeywordPopularity(keywordTerm, country));
+  }
+
+  private async trackRanking(
+    keywordTerm: string,
+    country: string,
+    loadPopularity: () => Promise<number | null>,
+  ): Promise<number | null> {
     const keyword = await prisma.keyword.findUnique({
       where: { term_country: { term: keywordTerm, country } },
     });
@@ -111,11 +142,10 @@ export class KeywordTracker {
       );
     }
 
+    const popularityRequest = loadPopularity();
     const scraper = new AppStoreScraper(country, normalizedLanguage);
     const { results, difficulty, searchVolume } = await scraper.analyzeKeyword(keywordTerm, 50);
-
-    const searchAdsData = await this.fetchSearchAdsData();
-    const realPopularity = searchAdsData.get(`${keywordTerm.toLowerCase()}@${country}`) ?? null;
+    const realPopularity = await popularityRequest;
 
     const finalDifficulty =
       realPopularity != null ? Math.min(100, Math.max(1, Math.round(difficulty + (realPopularity - 50) * 0.15))) : difficulty;

@@ -393,7 +393,7 @@ export function registerAppCatalogTools(server: McpServer, userId: string) {
         try {
           const tracker = new KeywordTracker(app.bundleId, normalizedCountry);
 
-          await tracker.trackKeywordRanking(term, normalizedCountry);
+          await tracker.trackNewKeyword(term, normalizedCountry);
         } catch (trackErr) {
           logger.warn(`[mcp/add_keyword] Background ranking fetch failed for "${term}"`, { error: String(trackErr) });
         }
