@@ -162,6 +162,31 @@ export interface RatingsData {
   current: { rating: number | null; ratingsCount: number | null };
 }
 
+export interface RatingSummaryByStorefront {
+  storefront: string;
+  ratingCount: number;
+  reviewCount: number;
+  ratingOneCount: number;
+  ratingTwoCount: number;
+  ratingThreeCount: number;
+  ratingFourCount: number;
+  ratingFiveCount: number;
+  averageRating: number;
+}
+
+export interface RatingSummary {
+  ratingCount: number;
+  reviewCount: number;
+  ratingOneCount: number;
+  ratingTwoCount: number;
+  ratingThreeCount: number;
+  ratingFourCount: number;
+  ratingFiveCount: number;
+  averageRating: number | null;
+  syncedAt: string | null;
+  byStorefront: RatingSummaryByStorefront[];
+}
+
 export interface AppItem {
   id: string;
   bundleId: string;

@@ -23,6 +23,9 @@ import { parseCampaignPurchasesSegment, storeCampaignMetricsSegment } from "./as
 import { MAX_TRIAL_CANCELLATION_BACKFILL_DAYS, type AnalyticsSyncResult } from "./asc-analytics-trials";
 import { allReviewTerritories } from "./utils/asc-storefronts";
 import { AscAnalyticsServiceBase } from "./asc-analytics-service-base";
+import { getAppleSessionCookies } from "./apple-web-session";
+import { syncAppRatingSummaries } from "./asc-ratings-web";
+import { WebSessionExpiredError } from "./asc-web-analytics";
 
 export class AscAnalyticsService extends AscAnalyticsServiceBase {
   private async processAnalyticsRequest(
@@ -477,6 +480,20 @@ export class AscAnalyticsService extends AscAnalyticsServiceBase {
 
       if (ascAppId) {
         reviewsFetched = await this.fetchReviews(ascAppId, bundleId);
+      }
+
+      if (ascAppId && getAppleSessionCookies()) {
+        try {
+          const ratingStorefronts = await syncAppRatingSummaries(bundleId, ascAppId);
+
+          logger.info(`Rating summaries synced for ${bundleId}: ${ratingStorefronts} storefront(s)`);
+        } catch (err: any) {
+          if (err instanceof WebSessionExpiredError) {
+            logger.warn(`ASC web session expired — skipping rating summaries for ${bundleId}`);
+          } else {
+            logger.warn(`Rating summary sync failed for ${bundleId}: ${err?.message ?? err}`);
+          }
+        }
       }
 
       let engagementRows = 0;

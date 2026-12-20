@@ -7,9 +7,11 @@ import type {
   PlatformsData,
   PurchaseData,
   RatingsData,
+  RatingSummary,
   Review,
 } from "../types";
 import { type RangeKey } from "./analyticsRange";
+import { ALPHA2_TO_ALPHA3 } from "../../../src/services/utils/territory-codes";
 
 // Deterministic pseudo-random generator so demo charts stay stable across re-renders
 // instead of jumping around on every render like Math.random() would.
@@ -229,7 +231,7 @@ export function generateDemoReviews(count: number, seed = 11): Review[] {
       title: snippet.title,
       body: snippet.body,
       reviewerNickname: DEMO_NICKNAMES[Math.floor(rand() * DEMO_NICKNAMES.length)],
-      territory: DEMO_COUNTRIES[Math.floor(rand() * DEMO_COUNTRIES.length)],
+      territory: ALPHA2_TO_ALPHA3[DEMO_COUNTRIES[Math.floor(rand() * DEMO_COUNTRIES.length)]],
       reviewedAt: d.toISOString(),
     };
   });
@@ -250,6 +252,29 @@ export function generateDemoRatings(days = 90, seed = 13): RatingsData {
     };
   });
   return { byDay, current: { rating: 4.6, ratingsCount: 128 } };
+}
+
+export function generateDemoRatingSummary(): RatingSummary {
+  const ratingOneCount = 3;
+  const ratingTwoCount = 2;
+  const ratingThreeCount = 5;
+  const ratingFourCount = 18;
+  const ratingFiveCount = 100;
+  const ratingCount = ratingOneCount + ratingTwoCount + ratingThreeCount + ratingFourCount + ratingFiveCount;
+  const weightedSum = ratingOneCount + ratingTwoCount * 2 + ratingThreeCount * 3 + ratingFourCount * 4 + ratingFiveCount * 5;
+
+  return {
+    ratingCount,
+    reviewCount: 24,
+    ratingOneCount,
+    ratingTwoCount,
+    ratingThreeCount,
+    ratingFourCount,
+    ratingFiveCount,
+    averageRating: Math.round((weightedSum / ratingCount) * 10) / 10,
+    syncedAt: new Date().toISOString(),
+    byStorefront: [],
+  };
 }
 
 export function generateDemoLtv(downloads: DownloadsData): LtvData {

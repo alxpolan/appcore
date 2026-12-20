@@ -819,6 +819,24 @@ model AppReview {
   @@index([bundleId, reviewedAt])
 }
 
+model AppRatingSummary {
+  id               String   @id @default(cuid())
+  bundleId         String
+  storefront       String
+  reviewCount      Int
+  ratingCount      Int
+  ratingOneCount   Int
+  ratingTwoCount   Int
+  ratingThreeCount Int
+  ratingFourCount  Int
+  ratingFiveCount  Int
+  averageRating    Float
+  syncedAt         DateTime @default(now())
+
+  @@unique([bundleId, storefront])
+  @@index([bundleId])
+}
+
 model CompetitorReview {
   id         String   @id @default(cuid())
   appId      String

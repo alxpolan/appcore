@@ -81,6 +81,70 @@ analyticsRouter.get("/ratings", ...requireBundleAccess("query"), async (req, res
   }
 });
 
+analyticsRouter.get("/rating-summary", ...requireBundleAccess("query"), async (req, res) => {
+  try {
+    const bundleId = req.bundleApp!.bundleId;
+
+    const byStorefront = await prisma.appRatingSummary.findMany({
+      where: { bundleId },
+      orderBy: { storefront: "asc" },
+    });
+
+    const totals = byStorefront.reduce(
+      (sum, row) => ({
+        ratingCount: sum.ratingCount + row.ratingCount,
+        reviewCount: sum.reviewCount + row.reviewCount,
+        ratingOneCount: sum.ratingOneCount + row.ratingOneCount,
+        ratingTwoCount: sum.ratingTwoCount + row.ratingTwoCount,
+        ratingThreeCount: sum.ratingThreeCount + row.ratingThreeCount,
+        ratingFourCount: sum.ratingFourCount + row.ratingFourCount,
+        ratingFiveCount: sum.ratingFiveCount + row.ratingFiveCount,
+        weightedRatingSum: sum.weightedRatingSum + row.averageRating * row.ratingCount,
+      }),
+      {
+        ratingCount: 0,
+        reviewCount: 0,
+        ratingOneCount: 0,
+        ratingTwoCount: 0,
+        ratingThreeCount: 0,
+        ratingFourCount: 0,
+        ratingFiveCount: 0,
+        weightedRatingSum: 0,
+      },
+    );
+
+    const syncedAt = byStorefront.reduce<Date | null>(
+      (latest, row) => (!latest || row.syncedAt > latest ? row.syncedAt : latest),
+      null,
+    );
+
+    res.json({
+      ratingCount: totals.ratingCount,
+      reviewCount: totals.reviewCount,
+      ratingOneCount: totals.ratingOneCount,
+      ratingTwoCount: totals.ratingTwoCount,
+      ratingThreeCount: totals.ratingThreeCount,
+      ratingFourCount: totals.ratingFourCount,
+      ratingFiveCount: totals.ratingFiveCount,
+      averageRating: totals.ratingCount > 0 ? totals.weightedRatingSum / totals.ratingCount : null,
+      syncedAt: syncedAt?.toISOString() ?? null,
+      byStorefront: byStorefront.map((row) => ({
+        storefront: row.storefront,
+        ratingCount: row.ratingCount,
+        reviewCount: row.reviewCount,
+        ratingOneCount: row.ratingOneCount,
+        ratingTwoCount: row.ratingTwoCount,
+        ratingThreeCount: row.ratingThreeCount,
+        ratingFourCount: row.ratingFourCount,
+        ratingFiveCount: row.ratingFiveCount,
+        averageRating: row.averageRating,
+      })),
+    });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
+});
+
 analyticsRouter.get("/markers", ...requireBundleAccess("query"), async (req, res) => {
   try {
     const bundleId = req.bundleApp!.bundleId;

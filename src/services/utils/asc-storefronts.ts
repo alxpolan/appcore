@@ -203,3 +203,7 @@ export function allReviewTerritories(): string[] {
 
   return [...territories].sort();
 }
+
+export function allReviewStorefronts(): string[] {
+  return [...new Set(Object.values(STOREFRONT_TO_TERRITORY))].sort();
+}
