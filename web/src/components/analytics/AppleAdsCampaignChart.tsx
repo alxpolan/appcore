@@ -3,6 +3,7 @@ import { textMuted } from "../../styles";
 import { fmtNumber } from "../../utils/formatters";
 import { FUNNEL_METRICS, funnelMetricsForDay } from "../../utils/appleAdsChartMetrics";
 import { PerformanceCard, type AxisGroupDef, type MetricDef } from "./PerformanceCard";
+import LanderLogStrip, { type LanderLogMarker } from "./LanderLogStrip";
 
 type ChartDay = {
   date: string;
@@ -41,16 +42,18 @@ export default function AppleAdsCampaignChart({
   error,
   revenueError,
   campaignId,
+  landerLogMarkers,
 }: {
   spendDays?: AppleAdsDailySpendResponse["days"];
   startDate?: string;
   endDate?: string;
-  revenue?: AppleAdsCampaignRevenue["byCampaign"][string];
+  revenue?: { transactions: AppleAdsCampaignRevenue["byCampaign"][string]["transactions"] };
   currency: string;
   loading: boolean;
   error: boolean;
   revenueError: boolean;
   campaignId?: string;
+  landerLogMarkers?: LanderLogMarker[];
 }) {
   const fallbackEnd = new Date();
   fallbackEnd.setUTCHours(0, 0, 0, 0);
@@ -179,8 +182,8 @@ export default function AppleAdsCampaignChart({
           {revenueError && <div className={`text-[12px] ${textMuted} mb-2`}>RevenueCat data unavailable</div>}
           {active.has("trialPotential") && !revenueError && unpricedTotal > 0 && (
             <div className={`text-[12px] ${textMuted} mb-2`}>
-              {fmtNumber(unpricedTotal)} of {fmtNumber(trialsTotal)} trials have no paid reference yet and aren&apos;t
-              valued
+              {fmtNumber(unpricedTotal)} of {fmtNumber(trialsTotal)} trials have no paid reference yet and
+              aren&apos;t valued
             </div>
           )}
           {showGapNote && (
@@ -191,6 +194,16 @@ export default function AppleAdsCampaignChart({
             </div>
           )}
         </>
+      )}
+      belowChart={(plotInsets) => (
+        <LanderLogStrip
+          markers={landerLogMarkers ?? []}
+          rangeStart={rangeStart}
+          rangeEnd={rangeEnd}
+          storageKey={`appleAds.landerLogHidden.${campaignId ?? "default"}`}
+          plotInsetLeft={plotInsets.left}
+          plotInsetRight={plotInsets.right}
+        />
       )}
     />
   );

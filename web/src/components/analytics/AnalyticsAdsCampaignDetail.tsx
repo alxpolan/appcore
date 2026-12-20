@@ -2,7 +2,6 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
 import {
-  ArrowLeft,
   Megaphone,
   Settings,
   ChevronRight,
@@ -17,7 +16,7 @@ import {
   Tag,
   TrendingUp,
 } from "lucide-react";
-import { apiPatch, useApi } from "../../hooks/useApi";
+import { apiPatch, getActiveBundleId, useApi } from "../../hooks/useApi";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useCountryBreakdown } from "../../hooks/useCountryBreakdown";
 import CppProposals from "../cpp/CppProposals";
@@ -30,8 +29,11 @@ import type {
   AppleAdsDailySpendResponse,
   AppleAdsNegativesResponse,
   AppleAdsSearchTermsResponse,
+  OptimizationLogEntry,
+  OptimizationLogLaneConfig,
 } from "../../types";
-import { TD, TH, borderDefault, btnSecSm, pageTitle, textMuted, textPrimary } from "../../styles";
+import type { LanderLogMarker } from "./LanderLogStrip";
+import { TD, TH, borderDefault, btnPrimary, btnSecSm, pageTitle, textMuted, textPrimary, textSecondary } from "../../styles";
 import AdGroupKeywordsPanel from "./AdGroupKeywordsPanel";
 import AppleAdsNegativesModal, { type NegativesModalTarget } from "./AppleAdsNegativesModal";
 import { fmtMoney, fmtNumber, fmtPct } from "../../utils/formatters";
@@ -171,6 +173,38 @@ export default function AnalyticsAdsCampaignDetail({ addToast }: Props) {
     true,
   );
 
+  const bundleId = getActiveBundleId() ?? "";
+  const { data: logData } = useApi<{ entries: OptimizationLogEntry[] }>(
+    `/posthog/optimization-log?bundleId=${encodeURIComponent(bundleId)}`,
+    [bundleId],
+  );
+  const { data: lanesData } = useApi<{ lanes: OptimizationLogLaneConfig[] }>(
+    `/posthog/optimization-log/lanes?bundleId=${encodeURIComponent(bundleId)}`,
+    [bundleId],
+  );
+
+  const landerLogMarkers: LanderLogMarker[] = useMemo(() => {
+    const countries = campaign?.countriesOrRegions ?? [];
+    const lanesByKey = new Map((lanesData?.lanes ?? []).map((lane) => [lane.key, lane]));
+
+    return (logData?.entries ?? [])
+      .filter((entry) => entry.countries.length === 0 || entry.countries.some((c) => countries.includes(c)))
+      .map((entry) => {
+        const lane = lanesByKey.get(entry.lane);
+
+        return {
+          id: entry.id,
+          lane: entry.lane,
+          label: entry.label,
+          startDate: entry.startDate,
+          endDate: entry.endDate,
+          color: lane?.color ?? "#6b7280",
+          darkColor: lane?.darkColor ?? "#5a6270",
+          darkText: lane?.darkText ?? false,
+        };
+      });
+  }, [logData, lanesData, campaign]);
+
   const { canManageTeam, canWrite } = usePermissions();
   const {
     data: negativesData,
@@ -250,14 +284,21 @@ export default function AnalyticsAdsCampaignDetail({ addToast }: Props) {
   const lastDayOpen = (dailySpend?.endDate ?? "") >= new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="max-w-[1440px] mx-auto">
-      <div className="flex items-center gap-3 mb-6">
+    <>
+      <div
+        className={`sticky top-[-16px] sm:top-[-24px] z-20 -mt-4 sm:-mt-6 -mx-4 sm:-mx-7 px-4 sm:px-7 flex items-center gap-2 text-[14px] py-3 bg-[#fafbfc] dark:bg-[#1c2028] border-b ${borderDefault} min-w-0 ${textSecondary}`}
+      >
         <button
-          onClick={() => navigate(-1)}
-          className={`p-1.5 rounded-lg hover:bg-[#f3f4f6] dark:hover:bg-[#252b38] transition-colors ${textMuted}`}
+          onClick={() => navigate("/apple-ads")}
+          className="hover:text-[#111827] dark:hover:text-[#e8eaf0] transition-colors shrink-0"
         >
-          <ArrowLeft className="w-4 h-4" />
+          Apple Ads
         </button>
+        <span className={textMuted}>/</span>
+        <span className={`font-medium ${textPrimary} truncate`}>{campaign?.name ?? "Campaign"}</span>
+      </div>
+      <div className="max-w-[1440px] mx-auto">
+      <div className="flex items-center gap-3 mb-6 mt-6">
         <div className={`w-9 h-9 rounded-xl bg-black flex items-center justify-center shrink-0`}>
           <Megaphone className="w-4 h-4 text-white" />
         </div>
@@ -303,11 +344,8 @@ export default function AnalyticsAdsCampaignDetail({ addToast }: Props) {
           </div>
         )}
         <div className="ml-auto flex items-center gap-2">
-          <button onClick={() => setShowSettings(true)} className={btnSecSm} title="Campaign settings">
+          <button onClick={() => setShowSettings(true)} className={btnPrimary} title="Campaign settings">
             <Settings className="w-3.5 h-3.5" /> Settings
-            {!negativesLoading && negativesData && negativesData.campaign.length > 0 && (
-              <span className={`text-[11px] ${textMuted} tabular-nums`}>({negativesData.campaign.length})</span>
-            )}
           </button>
         </div>
       </div>
@@ -436,6 +474,7 @@ export default function AnalyticsAdsCampaignDetail({ addToast }: Props) {
             error={!!spendError}
             revenueError={!!revenueError}
             campaignId={campaignId}
+            landerLogMarkers={landerLogMarkers}
           />
 
           <AppleAdsProfitCalculator
@@ -756,5 +795,6 @@ export default function AnalyticsAdsCampaignDetail({ addToast }: Props) {
           document.body,
         )}
     </div>
+    </>
   );
 }

@@ -148,6 +148,7 @@ export function PerformanceCard({
   chartData,
   openEnd,
   notes,
+  belowChart,
   footerLeft,
   footerRight,
 }: {
@@ -164,6 +165,7 @@ export function PerformanceCard({
   chartData: Record<string, unknown>[];
   openEnd: boolean;
   notes?: (active: ReadonlySet<string>) => ReactNode;
+  belowChart?: (plotInsets: { left: number; right: number }) => ReactNode;
   footerLeft?: ReactNode;
   footerRight?: ReactNode;
 }) {
@@ -208,6 +210,13 @@ export function PerformanceCard({
     };
 
     setAnnotations((prev) => [...prev, entry].sort((a, b) => (a.date < b.date ? -1 : 1)));
+  };
+
+  const isAxisVisible = (group: AxisGroupDef) =>
+    group.alwaysVisible || metrics.some((m) => m.axis === group.id && activeKeys.has(m.key));
+  const plotInsets = {
+    left: axisGroups.filter((g) => g.orientation === "left" && isAxisVisible(g)).reduce((sum, g) => sum + g.width, 0),
+    right: axisGroups.filter((g) => g.orientation === "right" && isAxisVisible(g)).reduce((sum, g) => sum + g.width, 0),
   };
 
   const lineMetrics = metrics.filter((m) => m.render === "line");
@@ -292,9 +301,7 @@ export function PerformanceCard({
                 ticks={ticks}
               />
               {axisGroups.map((group) => {
-                const visible = group.alwaysVisible || metrics.some((m) => m.axis === group.id && activeKeys.has(m.key));
-
-                if (!visible) return null;
+                if (!isAxisVisible(group)) return null;
 
                 return (
                   <YAxis
@@ -374,6 +381,7 @@ export function PerformanceCard({
               ))}
             </ComposedChart>
           </ResponsiveContainer>
+          {belowChart?.(plotInsets)}
           <div className="flex items-center gap-2 mt-3">
             <button
               onClick={() => setAnnotateMode((on) => !on)}
