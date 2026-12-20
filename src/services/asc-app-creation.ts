@@ -3,6 +3,7 @@ import { prisma } from "../config";
 import http from "./utils/http";
 import { IRIS_BASE_URL, IRIS_CSRF_TOKEN } from "./asc-privacy";
 import { WebSessionExpiredError } from "./asc-web-analytics";
+import { withAppleSessionRefresh } from "./apple-session-refresh";
 import { DESKTOP_CHROME_USER_AGENT } from "./utils/browser-ua";
 import type { AppStoreConnectClient } from "./appstore-connect";
 
@@ -81,7 +82,11 @@ function buildCreateAppBody(input: CreateAppInput) {
   };
 }
 
-export async function createAppOnAppStoreConnect(cookies: string, input: CreateAppInput): Promise<CreatedApp> {
+export function createAppOnAppStoreConnect(cookies: string, input: CreateAppInput): Promise<CreatedApp> {
+  return withAppleSessionRefresh("asc", cookies, (fresh) => createAppOnAppStoreConnectOnce(fresh, input));
+}
+
+async function createAppOnAppStoreConnectOnce(cookies: string, input: CreateAppInput): Promise<CreatedApp> {
   let res;
 
   try {

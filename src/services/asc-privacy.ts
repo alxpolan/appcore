@@ -1,5 +1,6 @@
 import http from "./utils/http";
 import { WebSessionExpiredError } from "./asc-web-analytics";
+import { withAppleSessionRefresh } from "./apple-session-refresh";
 import { DESKTOP_CHROME_USER_AGENT } from "./utils/browser-ua";
 
 export const IRIS_BASE_URL = "https://appstoreconnect.apple.com/iris/v1";
@@ -183,7 +184,19 @@ export function resolveIrisSession(env: {
   };
 }
 
-export async function irisFetch(
+export function irisFetch(
+  session: IrisSession,
+  adamId: string,
+  method: "GET" | "POST" | "DELETE",
+  url: string,
+  body?: unknown,
+): Promise<any> {
+  return withAppleSessionRefresh("asc", session.cookies, (cookies) =>
+    irisFetchOnce({ ...session, cookies }, adamId, method, url, body),
+  );
+}
+
+export async function irisFetchOnce(
   session: IrisSession,
   adamId: string,
   method: "GET" | "POST" | "DELETE",

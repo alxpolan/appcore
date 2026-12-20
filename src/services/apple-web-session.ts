@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { listDataUsagePurposes } from "./asc-privacy";
+import { dataUsagePurposesUrl, irisFetchOnce } from "./asc-privacy";
 
 export interface AppleSessionStatus {
   configured: boolean;
@@ -110,7 +110,7 @@ export async function checkAppleSession(): Promise<AppleSessionStatus> {
   const { teamId, teamType } = getIrisTeam();
 
   try {
-    await listDataUsagePurposes({ cookies, teamId, teamType }, "0");
+    await irisFetchOnce({ cookies, teamId, teamType }, "0", "GET", dataUsagePurposesUrl());
 
     cachedStatus = { configured: true, valid: true, checkedAt: new Date(now).toISOString(), reason: null };
   } catch (err: any) {

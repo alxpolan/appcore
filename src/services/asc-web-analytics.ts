@@ -1,6 +1,7 @@
 import axios from "./utils/http";
 import { prisma, logger } from "../config";
 import { getAppleSessionCookies } from "./apple-web-session";
+import { withAppleSessionRefresh } from "./apple-session-refresh";
 import { storeCampaignMetricsSegment, type CampaignMetricsRow } from "./asc-analytics";
 import {
   collectUnknownStorefrontKeys,
@@ -36,7 +37,11 @@ function fmtDay(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-async function postTimeseries(cookies: string, adamId: string, payload: Record<string, unknown>): Promise<any> {
+function postTimeseries(cookies: string, adamId: string, payload: Record<string, unknown>): Promise<any> {
+  return withAppleSessionRefresh("asc", cookies, (fresh) => postTimeseriesOnce(fresh, adamId, payload));
+}
+
+async function postTimeseriesOnce(cookies: string, adamId: string, payload: Record<string, unknown>): Promise<any> {
   let res;
   try {
     res = await axios.post(
@@ -160,7 +165,7 @@ export async function syncWebCampaignMetrics(): Promise<{ tokens: number; rows: 
 
       tokens++;
       for (const [start, end] of chunks) {
-        const days = await fetchWebCampaignSeries(cookies, trackId, ctToken, start, end);
+        const days = await fetchWebCampaignSeries(getAppleSessionCookies(), trackId, ctToken, start, end);
         const totalsByMetric: Record<GroupedMetric, Map<string, number>> = {
           downloads: new Map(),
           trials: new Map(days.map((d) => [d.dateStr, Math.round(d.trials)])),
@@ -169,7 +174,7 @@ export async function syncWebCampaignMetrics(): Promise<{ tokens: number; rows: 
 
         let unitsOk = false;
         try {
-          const dlDays = await fetchWebCampaignSeries(cookies, trackId, ctToken, start, end, DOWNLOADS_MEASURES);
+          const dlDays = await fetchWebCampaignSeries(getAppleSessionCookies(), trackId, ctToken, start, end, DOWNLOADS_MEASURES);
 
           totalsByMetric.downloads = new Map(dlDays.map((d) => [d.dateStr, Math.round(d.downloads)]));
           unitsOk = true;
@@ -182,7 +187,7 @@ export async function syncWebCampaignMetrics(): Promise<{ tokens: number; rows: 
         for (const metric of GROUPED_METRICS) {
           try {
             const grouped = await fetchWebCampaignGroupedSeries(
-              cookies,
+              getAppleSessionCookies(),
               trackId,
               ctToken,
               start,
