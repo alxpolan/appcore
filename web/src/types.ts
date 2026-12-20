@@ -193,6 +193,7 @@ export interface AppItem {
   name: string;
   displayName: string | null;
   isOwnApp: boolean;
+  isTemporary: boolean;
   screenshotsLocked: boolean;
   rating: number | null;
   ratingsCount: number | null;

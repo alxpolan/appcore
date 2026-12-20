@@ -92,6 +92,7 @@ import {
   Hammer,
   Megaphone,
   AppWindow,
+  FlaskConical,
 } from "lucide-react";
 
 const sidebarLinks = [
@@ -200,7 +201,7 @@ function AppSwitcher({
   const [open, setOpen] = useState(false);
   const [activeBundleId, setLocalBundle] = useState(getActiveBundleId);
   const [importOpen, setImportOpen] = useState(false);
-  const [importMode, setImportMode] = useState<"import" | "create">("import");
+  const [importMode, setImportMode] = useState<"import" | "create" | "temporary">("import");
   const [ascApps, setAscApps] = useState<AscApp[] | null>(null);
   const [ascLoading, setAscLoading] = useState(false);
   const [importing, setImporting] = useState<string | null>(null);
@@ -209,6 +210,8 @@ function AppSwitcher({
   const [createSku, setCreateSku] = useState("");
   const [createLocale, setCreateLocale] = useState("en-US");
   const [creatingApp, setCreatingApp] = useState(false);
+  const [createTempName, setCreateTempName] = useState("");
+  const [creatingTempApp, setCreatingTempApp] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const closeDropdown = useCallback(() => setOpen(false), []);
   useClickOutside(ref, closeDropdown);
@@ -244,6 +247,7 @@ function AppSwitcher({
     setCreateBundleId("");
     setCreateSku("");
     setCreateLocale("en-US");
+    setCreateTempName("");
   };
 
   const loadAscApps = async () => {
@@ -314,6 +318,28 @@ function AppSwitcher({
     }
   };
 
+  const createTempApp = async () => {
+    setCreatingTempApp(true);
+    try {
+      const result = await apiPost<{
+        ok: boolean;
+        app: { name: string; bundleId: string };
+      }>("/apps/temporary", {
+        name: createTempName.trim(),
+      });
+
+      addToast(`"${result.app.name}" created for keyword research`, "success");
+      setActiveBundleId(result.app.bundleId);
+      setLocalBundle(result.app.bundleId);
+      refetchApps();
+      closeImport();
+    } catch (err: any) {
+      addToast(`Could not create temporary app: ${err.message}`, "error");
+    } finally {
+      setCreatingTempApp(false);
+    }
+  };
+
   return (
     <>
       <div ref={ref} className="relative">
@@ -355,6 +381,11 @@ function AppSwitcher({
                   <span className="min-w-0 text-[13px] font-medium text-[#1a1a2e] dark:text-[#e8eaf0] truncate">
                     {a.displayName ?? a.name}
                   </span>
+                  {a.isTemporary && (
+                    <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400">
+                      Temp
+                    </span>
+                  )}
                   {a.bundleId === activeBundleResolved && (
                     <Check className="w-3.5 h-3.5 shrink-0 text-[#595DD2] ml-auto" />
                   )}
@@ -392,7 +423,9 @@ function AppSwitcher({
                   <p className="text-sm text-gray-500 dark:text-[#8b93a5] mt-0.5">
                     {importMode === "import"
                       ? "Import an app from App Store Connect."
-                      : "Create a brand new app on App Store Connect."}
+                      : importMode === "create"
+                        ? "Create a brand new app on App Store Connect."
+                        : "Create a temporary app for keyword research, before it exists on the App Store."}
                   </p>
                 </div>
                 <button
@@ -414,6 +447,12 @@ function AppSwitcher({
                   className={`px-3 py-2 text-[13px] font-medium border-b-2 transition-colors ${importMode === "create" ? "border-[#595DD2] text-[#595DD2]" : "border-transparent text-gray-400 dark:text-[#8b93a5] hover:text-gray-600 dark:hover:text-[#c5cbd8]"}`}
                 >
                   Create new
+                </button>
+                <button
+                  onClick={() => setImportMode("temporary")}
+                  className={`px-3 py-2 text-[13px] font-medium border-b-2 transition-colors ${importMode === "temporary" ? "border-[#595DD2] text-[#595DD2]" : "border-transparent text-gray-400 dark:text-[#8b93a5] hover:text-gray-600 dark:hover:text-[#c5cbd8]"}`}
+                >
+                  Temporary
                 </button>
               </div>
               <div className="px-6 py-5 flex-1 overflow-y-auto">
@@ -469,6 +508,33 @@ function AppSwitcher({
                       className="mt-1 inline-flex items-center justify-center gap-1.5 px-3 py-[8px] rounded-lg text-[13px] font-semibold bg-[#595DD2] text-white hover:bg-[#484CBE] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {creatingApp ? "Creating…" : "Create app"}
+                    </button>
+                  </div>
+                )}
+                {importMode === "temporary" && (
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-400 text-[12px]">
+                      <FlaskConical className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>
+                        No App Store listing yet. Use this to research and track keywords before you launch. You can
+                        replace it with the real app later.
+                      </span>
+                    </div>
+                    <label className="flex flex-col gap-1">
+                      <span className={`text-[12px] font-medium ${textSecondary}`}>App name</span>
+                      <input
+                        value={createTempName}
+                        onChange={(e) => setCreateTempName(e.target.value)}
+                        placeholder="e.g. Math Blitz (working title)"
+                        className={`w-full px-3 py-[7px] text-[13px] rounded-lg border ${borderDefault} bg-[#fafbfc] dark:bg-[#252b38] ${textPrimary} focus:outline-none focus:border-[#595DD2]`}
+                      />
+                    </label>
+                    <button
+                      onClick={createTempApp}
+                      disabled={creatingTempApp || !createTempName.trim()}
+                      className="mt-1 inline-flex items-center justify-center gap-1.5 px-3 py-[8px] rounded-lg text-[13px] font-semibold bg-[#595DD2] text-white hover:bg-[#484CBE] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {creatingTempApp ? "Creating…" : "Create temporary app"}
                     </button>
                   </div>
                 )}

@@ -219,6 +219,7 @@ model App {
   trackId                    BigInt?                   @unique
   country                    String                    @default("de")
   isOwnApp                   Boolean                   @default(false)
+  isTemporary                Boolean                   @default(false)
   currentTitle               String?
   currentSubtitle            String?
   currentKeywords            String?

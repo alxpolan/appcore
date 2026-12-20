@@ -1,10 +1,37 @@
 import { Router } from "express";
+import { randomUUID } from "node:crypto";
 import { prisma } from "../../config";
 import { appAccess, isTeamAdminRole } from "../auth";
 import { ensureAccentColor } from "../../services/utils/icon-accent";
 import { AppStoreScraper } from "../../services/appstore-scraper";
 
 export const appsRouter = Router();
+
+appsRouter.post("/temporary", async (req, res) => {
+  try {
+    const name = ((req.body?.name as string) ?? "").trim();
+
+    if (!name) {
+      res.status(400).json({ error: "name is required" });
+      return;
+    }
+
+    const app = await prisma.app.create({
+      data: {
+        bundleId: `com.marteso.temp.${randomUUID()}`,
+        name,
+        isOwnApp: true,
+        isTemporary: true,
+        country: "us",
+        teamId: req.user!.teamId ?? null,
+      },
+    });
+
+    res.json({ ok: true, app: { id: app.id, name: app.name, bundleId: app.bundleId } });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
+});
 
 appsRouter.get("/", async (req, res) => {
   try {
@@ -95,6 +122,7 @@ appsRouter.get("/", async (req, res) => {
         trackId: a.trackId?.toString() ?? null,
         country: a.country,
         isOwnApp: a.isOwnApp,
+        isTemporary: a.isTemporary,
         screenshotsLocked: a.screenshotsLocked,
         title: a.currentTitle,
         subtitle: a.currentSubtitle,
