@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import http from "./utils/http";
 
 export const REVIEW_SCREENSHOT_MAX_BYTES = 10 * 1024 * 1024;
@@ -114,12 +115,48 @@ export async function resolveReviewScreenshotFile(
   return { fileName: input.fileName?.trim() || fileNameFromUrl(parsed.toString()), bytes };
 }
 
+const JPEG_QUALITY = 92;
+
+function jpegFileName(fileName: string): string {
+  const base = fileName.replace(/\.[A-Za-z0-9]+$/, "");
+
+  return `${base || "review-screenshot"}.jpg`;
+}
+
+export async function toJpegReviewScreenshotFile(
+  file: ResolvedReviewScreenshotFile,
+): Promise<ResolvedReviewScreenshotFile> {
+  let format: string | undefined;
+
+  try {
+    format = (await sharp(file.bytes).metadata()).format;
+  } catch (err) {
+    throw new Error(`Review screenshot is not a readable image: ${(err as Error).message}`);
+  }
+
+  if (format === "jpeg") {
+    return { fileName: jpegFileName(file.fileName), bytes: file.bytes };
+  }
+
+  const bytes = await sharp(file.bytes)
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: JPEG_QUALITY, mozjpeg: true })
+    .toBuffer();
+
+  if (bytes.length > REVIEW_SCREENSHOT_MAX_BYTES) {
+    throw new Error("Image must be smaller than 10 MB after converting to JPEG");
+  }
+
+  return { fileName: jpegFileName(file.fileName), bytes };
+}
+
 export async function uploadReviewScreenshot(
   asc: { client: { post(url: string, body: any): Promise<any>; patch(url: string, body: any): Promise<any> } },
   subscriptionId: string,
-  file: ResolvedReviewScreenshotFile,
+  original: ResolvedReviewScreenshotFile,
   putHttp: UploadHttp = http,
 ): Promise<string> {
+  const file = await toJpegReviewScreenshotFile(original);
   const { data: createResp } = await asc.client.post("/subscriptionAppStoreReviewScreenshots", {
     data: {
       type: "subscriptionAppStoreReviewScreenshots",

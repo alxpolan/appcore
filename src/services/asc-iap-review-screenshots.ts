@@ -1,5 +1,9 @@
 import http from "./utils/http";
-import { deliveryStateText, type ResolvedReviewScreenshotFile } from "./asc-review-screenshots";
+import {
+  deliveryStateText,
+  toJpegReviewScreenshotFile,
+  type ResolvedReviewScreenshotFile,
+} from "./asc-review-screenshots";
 
 export interface IapReviewScreenshot {
   id: string;
@@ -18,9 +22,10 @@ interface UploadHttp {
 export async function uploadIapReviewScreenshot(
   asc: { client: { post(url: string, body: any): Promise<any>; patch(url: string, body: any): Promise<any> } },
   productDbId: string,
-  file: ResolvedReviewScreenshotFile,
+  original: ResolvedReviewScreenshotFile,
   putHttp: UploadHttp = http,
 ): Promise<string> {
+  const file = await toJpegReviewScreenshotFile(original);
   const { data: createResp } = await asc.client.post("/inAppPurchaseAppStoreReviewScreenshots", {
     data: {
       type: "inAppPurchaseAppStoreReviewScreenshots",

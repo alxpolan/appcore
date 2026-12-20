@@ -143,13 +143,14 @@ describe("review screenshot upload flow", () => {
         puts.push({ url, bytes, headers: config.headers });
       },
     };
-    const bytes = Buffer.from([10, 20, 30, 40]);
+    const bytes = Buffer.from(PNG_DATA_URL.split(",")[1], "base64");
 
     const id = await uploadReviewScreenshot(asc, "sub1", { fileName: "review.png", bytes }, putHttp);
 
     assert.equal(id, "shot1");
     assert.equal(calls[0].url, "/subscriptionAppStoreReviewScreenshots");
-    assert.deepEqual(calls[0].body.data.attributes, { fileName: "review.png", fileSize: 4 });
+    assert.equal(calls[0].body.data.attributes.fileName, "review.jpg");
+    assert.ok(calls[0].body.data.attributes.fileSize > 4);
     assert.deepEqual(calls[0].body.data.relationships.subscription.data, {
       type: "subscriptions",
       id: "sub1",
@@ -157,8 +158,8 @@ describe("review screenshot upload flow", () => {
     assert.deepEqual(
       puts.map((p) => [p.url, [...p.bytes]]),
       [
-        ["https://uploads.example.com/part1", [10, 20]],
-        ["https://uploads.example.com/part2", [30, 40]],
+        ["https://uploads.example.com/part1", [0xff, 0xd8]],
+        ["https://uploads.example.com/part2", [0xff, puts[1].bytes[1]]],
       ],
     );
     assert.deepEqual(puts[0].headers, { "Content-Type": "application/octet-stream" });
