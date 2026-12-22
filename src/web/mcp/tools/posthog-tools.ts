@@ -181,6 +181,7 @@ export function registerPostHogTools(server: McpServer, userId: string) {
         distinctIds,
         milestoneDefs,
         variantDefs,
+        app.postHogAppName,
       );
 
       return jsonResult({
@@ -224,6 +225,7 @@ export function registerPostHogTools(server: McpServer, userId: string) {
             revenueCatConnectedAt: true,
             postHogMilestones: true,
             postHogMilestoneVariants: true,
+            postHogAppName: true,
           },
         });
 
@@ -274,6 +276,7 @@ export function registerPostHogTools(server: McpServer, userId: string) {
           customerIds,
           milestoneDefs,
           variantDefs,
+          app.postHogAppName,
         );
 
         return jsonResult({ available: true, range, totalInstalls: customerIds.length, milestones, variants });

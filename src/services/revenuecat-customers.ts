@@ -1,5 +1,5 @@
 import { prisma } from "../config";
-import { queryPostHogHogQL } from "./posthog";
+import { postHogAppFilter, queryPostHogHogQL } from "./posthog";
 
 const MAX_CUSTOMERS = 20000;
 const PAGE_SIZE = 50;
@@ -204,28 +204,29 @@ function optionalString(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
-export async function getCustomerActivity(connection: PostHogConnection, customerId: string) {
-  const values = { distinctId: customerId };
+export async function getCustomerActivity(connection: PostHogConnection, customerId: string, appName: string | null) {
+  const appFilter = postHogAppFilter(appName);
+  const values = { distinctId: customerId, ...appFilter.values };
   const [summary, topEvents, events] = await Promise.all([
     queryPostHogHogQL(
       connection.host,
       connection.apiKey,
       connection.projectId,
-      "SELECT count(), min(timestamp), max(timestamp), uniq(properties.$session_id) FROM events WHERE distinct_id = {distinctId}",
+      `SELECT count(), min(timestamp), max(timestamp), uniq(properties.$session_id) FROM events WHERE distinct_id = {distinctId}${appFilter.clause}`,
       values,
     ),
     queryPostHogHogQL(
       connection.host,
       connection.apiKey,
       connection.projectId,
-      `SELECT event, count() AS cnt FROM events WHERE distinct_id = {distinctId} GROUP BY event ORDER BY cnt DESC LIMIT ${TOP_EVENTS_LIMIT}`,
+      `SELECT event, count() AS cnt FROM events WHERE distinct_id = {distinctId}${appFilter.clause} GROUP BY event ORDER BY cnt DESC LIMIT ${TOP_EVENTS_LIMIT}`,
       values,
     ),
     queryPostHogHogQL(
       connection.host,
       connection.apiKey,
       connection.projectId,
-      `SELECT event, timestamp, properties.$screen_name, properties.$session_id, properties.$app_version FROM events WHERE distinct_id = {distinctId} ORDER BY timestamp DESC LIMIT ${ACTIVITY_EVENT_LIMIT}`,
+      `SELECT event, timestamp, properties.$screen_name, properties.$session_id, properties.$app_version FROM events WHERE distinct_id = {distinctId}${appFilter.clause} ORDER BY timestamp DESC LIMIT ${ACTIVITY_EVENT_LIMIT}`,
       values,
     ),
   ]);

@@ -1,4 +1,4 @@
-import { queryPostHogHogQL } from "./posthog";
+import { postHogAppFilter, queryPostHogHogQL } from "./posthog";
 
 export const MATURITY_DAYS = 14;
 export const MAX_USERS = 20000;
@@ -291,7 +291,10 @@ export async function computePaywallTiming(
   distinctIds: string[],
   anchorEvent?: string | null,
   paywallSource?: string | null,
+  appName: string | null = null,
 ): Promise<Array<{ distinctId: string; firstSeen: Date | null; firstPaywall: Date | null; anchorAt: Date | null }>> {
+  const appFilter = postHogAppFilter(appName);
+
   const paywallCondition = paywallSource
     ? "event = 'paywall_shown' AND properties.source = {paywallSource}"
     : "event = 'paywall_shown'";
@@ -300,8 +303,8 @@ export async function computePaywallTiming(
     host,
     apiKey,
     projectId,
-    `SELECT distinct_id, min(timestamp) AS first_seen, minIf(timestamp, ${paywallCondition}) AS first_paywall, minIf(timestamp, event = {anchorEvent}) AS anchor_at FROM events WHERE distinct_id IN {distinctIds} GROUP BY distinct_id HAVING countIf(NOT startsWith(event, 'rc_')) > 0 LIMIT 100000`,
-    { distinctIds, anchorEvent: anchorEvent ?? "", ...(paywallSource ? { paywallSource } : {}) },
+    `SELECT distinct_id, min(timestamp) AS first_seen, minIf(timestamp, ${paywallCondition}) AS first_paywall, minIf(timestamp, event = {anchorEvent}) AS anchor_at FROM events WHERE distinct_id IN {distinctIds}${appFilter.clause} GROUP BY distinct_id HAVING countIf(NOT startsWith(event, 'rc_')) > 0 LIMIT 100000`,
+    { distinctIds, anchorEvent: anchorEvent ?? "", ...(paywallSource ? { paywallSource } : {}), ...appFilter.values },
   );
 
   const useFirstSeenAsAnchor = !anchorEvent || anchorEvent === "$first_event";

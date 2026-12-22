@@ -78,6 +78,7 @@ customersRouter.get("/:customerId/activity", loadTeamSettings, bundleAccess("que
     const activity = await getCustomerActivity(
       { host: s.posthogHost, apiKey, projectId: s.posthogProjectId },
       String(req.params.customerId),
+      req.bundleApp!.postHogAppName,
     );
 
     res.json({ available: true, ...activity });

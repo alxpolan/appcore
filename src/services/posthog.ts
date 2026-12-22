@@ -68,6 +68,20 @@ export async function listPostHogProjects(host: string, apiKey: string): Promise
   return options;
 }
 
+export interface PostHogAppFilter {
+  clause: string;
+  values: Record<string, unknown>;
+}
+
+export function postHogAppFilter(appName: string | null): PostHogAppFilter {
+  if (!appName) return { clause: "", values: {} };
+
+  return {
+    clause: " AND (properties.$app_name = {postHogAppName} OR properties.$app_name IS NULL)",
+    values: { postHogAppName: appName },
+  };
+}
+
 export interface PostHogHogQLResult {
   columns: unknown[];
   results: unknown[][];

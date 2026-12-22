@@ -377,6 +377,7 @@ appleAdsInsightsRouter.get("/campaigns/:campaignId/milestones", loadTeamSettings
         revenueCatConnectedAt: true,
         postHogMilestones: true,
         postHogMilestoneVariants: true,
+        postHogAppName: true,
       },
     });
 
@@ -432,6 +433,7 @@ appleAdsInsightsRouter.get("/campaigns/:campaignId/milestones", loadTeamSettings
       customerIds,
       milestoneDefs,
       variantDefs,
+      app.postHogAppName,
     );
 
     res.json({ available: true, totalInstalls: customerIds.length, milestones, variants });

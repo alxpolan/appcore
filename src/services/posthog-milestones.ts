@@ -1,4 +1,4 @@
-import { queryPostHogHogQL } from "./posthog";
+import { postHogAppFilter, queryPostHogHogQL } from "./posthog";
 
 export interface MilestoneDefinition {
   eventName: string;
@@ -111,6 +111,7 @@ export async function resolveVariantUsers(
   projectId: string,
   distinctIds: string[],
   variants: MilestoneVariant[],
+  appName: string | null = null,
 ): Promise<VariantAssignment> {
   const byFlagKey = new Map<string, MilestoneVariant[]>();
 
@@ -123,14 +124,15 @@ export async function resolveVariantUsers(
 
   const resolved = new Map<string, string[]>();
   const exposed = new Set<string>();
+  const appFilter = postHogAppFilter(appName);
 
   for (const [flagKey, group] of byFlagKey) {
     const { results } = await queryPostHogHogQL(
       host,
       apiKey,
       projectId,
-      "SELECT distinct_id, properties.$feature_flag_response AS resp FROM events WHERE event = '$feature_flag_called' AND properties.$feature_flag = {flagKey} AND distinct_id IN {distinctIds} LIMIT 100000",
-      { flagKey, distinctIds },
+      `SELECT distinct_id, properties.$feature_flag_response AS resp FROM events WHERE event = '$feature_flag_called' AND properties.$feature_flag = {flagKey} AND distinct_id IN {distinctIds}${appFilter.clause} LIMIT 100000`,
+      { flagKey, distinctIds, ...appFilter.values },
     );
 
     const rows = results.map((row) => {
@@ -178,15 +180,17 @@ export async function computeMilestoneCompletions(
   distinctIds: string[],
   milestones: MilestoneDefinition[],
   variants: MilestoneVariant[] = [],
+  appName: string | null = null,
 ): Promise<{ milestones: MilestoneCompletion[]; variants: VariantBreakdown[] }> {
   const eventNames = [...new Set(milestones.map((m) => m.eventName))];
+  const appFilter = postHogAppFilter(appName);
 
   const { results } = await queryPostHogHogQL(
     host,
     apiKey,
     projectId,
-    "SELECT distinct_id, event, count() AS cnt FROM events WHERE event IN {eventNames} AND distinct_id IN {distinctIds} GROUP BY distinct_id, event LIMIT 100000",
-    { eventNames, distinctIds },
+    `SELECT distinct_id, event, count() AS cnt FROM events WHERE event IN {eventNames} AND distinct_id IN {distinctIds}${appFilter.clause} GROUP BY distinct_id, event LIMIT 100000`,
+    { eventNames, distinctIds, ...appFilter.values },
   );
 
   const countsByEvent = new Map<string, Map<string, number>>();
@@ -210,7 +214,7 @@ export async function computeMilestoneCompletions(
 
   if (variants.length === 0) return { milestones: completed, variants: [] };
 
-  const assignment = await resolveVariantUsers(host, apiKey, projectId, distinctIds, variants);
+  const assignment = await resolveVariantUsers(host, apiKey, projectId, distinctIds, variants, appName);
   const assigned = new Set<string>();
 
   for (const ids of assignment.byVariant.values()) {

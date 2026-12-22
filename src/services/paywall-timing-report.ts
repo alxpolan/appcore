@@ -26,12 +26,10 @@ async function loadPaywallTimingOutcomes(params: PaywallTimingQueryParams) {
   const { bundleId, posthogHost, posthogApiKey, posthogProjectId, anchorEvent, paywallSource, since, until, audienceFilters } =
     params;
 
-  const { distinctIds, filterOptions, capped, excludedFamilyShared } = await loadAudience(
-    bundleId,
-    since,
-    until,
-    audienceFilters,
-  );
+  const [{ distinctIds, filterOptions, capped, excludedFamilyShared }, app] = await Promise.all([
+    loadAudience(bundleId, since, until, audienceFilters),
+    prisma.app.findUnique({ where: { bundleId }, select: { postHogAppName: true } }),
+  ]);
 
   const timings = await computePaywallTiming(
     posthogHost,
@@ -40,6 +38,7 @@ async function loadPaywallTimingOutcomes(params: PaywallTimingQueryParams) {
     distinctIds,
     anchorEvent,
     paywallSource,
+    app?.postHogAppName ?? null,
   );
 
   const anchorByUser = new Map(
