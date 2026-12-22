@@ -1,10 +1,11 @@
 import type { ComponentType, ReactNode } from "react";
-import { ChevronRight, CircleCheck } from "lucide-react";
+import { CircleCheck } from "lucide-react";
 import { borderDefault, btnPrimary, btnSecondary, cardCls, pageTitle, textMuted, textPrimary, textSecondary } from "../../styles";
 import { fmtRelativeDateTime } from "../../utils/formatters";
 
 export interface Integration {
   key: string;
+  category: "ads" | "analytics";
   name: string;
   description: string;
   icon: ComponentType<{ className?: string }>;
@@ -56,14 +57,15 @@ export function IntegrationCard({ integration, onOpen }: { integration: Integrat
       onKeyDown={(e) => {
         if (e.key === "Enter") open();
       }}
-      className={`${cardCls} flex flex-col cursor-pointer transition-colors hover:border-[#595DD2]/50 group`}
+      className={`${cardCls} flex flex-col cursor-pointer transition-colors hover:border-[#595DD2]/50`}
     >
       <div className="flex items-center gap-3 mb-3">
         <IntegrationIcon integration={integration} size="sm" />
         <div className={`text-[15px] font-semibold ${textPrimary} truncate`}>{integration.name}</div>
-        {integration.connected && <ActiveChip />}
         {integration.connected && (
-          <ChevronRight className={`w-4 h-4 ml-auto ${textMuted} group-hover:text-[#595DD2] transition-colors`} />
+          <span className="ml-auto">
+            <ActiveChip />
+          </span>
         )}
       </div>
       <p className={`text-[13px] ${textSecondary} leading-relaxed flex-1`}>{integration.description}</p>

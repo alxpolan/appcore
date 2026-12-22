@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { BarChart2, Megaphone, DollarSign } from "lucide-react";
 import { useApi, apiPost, getActiveBundleId } from "../hooks/useApi";
-import { pageTitle, textSecondary } from "../styles";
+import { pageTitle, textPrimary, textSecondary } from "../styles";
 import type { AppleAdsStatus, DashboardData, GoogleAdsStatus, PostHogStatus, RevenueCatStatus } from "../types";
 import AppleAdsCampaignGroups from "./integrations/AppleAdsCampaignGroups";
 import { IntegrationCard, IntegrationDetail, type Integration } from "./integrations/IntegrationViews";
@@ -11,6 +11,12 @@ import GoogleAdsConnectModal from "./integrations/GoogleAdsConnectModal";
 import GoogleAdsCampaignMapping from "./integrations/GoogleAdsCampaignMapping";
 import RevenueCatConnectModal from "./integrations/RevenueCatConnectModal";
 import PostHogConnectModal from "./integrations/PostHogConnectModal";
+
+const INTEGRATION_SECTIONS = [
+  { key: "active", title: "Active", description: "Integrations currently connected to Marteso." },
+  { key: "ads", title: "Ads", description: "Bring campaign spend and performance next to your ASO data." },
+  { key: "analytics", title: "Analytics", description: "Add revenue and product analytics to your apps." },
+];
 
 interface Props {
   addToast: (msg: string, type: "success" | "error" | "info") => void;
@@ -117,6 +123,7 @@ export default function Integrations({ addToast }: Props) {
   const integrations: Integration[] = [
     {
       key: "apple-ads",
+      category: "ads",
       name: "Apple Search Ads",
       description: "Connect Apple Search Ads to see campaign spend and performance next to your ASO data.",
       icon: Megaphone,
@@ -134,6 +141,7 @@ export default function Integrations({ addToast }: Props) {
     },
     {
       key: "google-ads",
+      category: "ads",
       name: "Google Ads",
       description: "Connect Google Ads to see campaign spend and performance for your Search ads next to your ASO data.",
       icon: Megaphone,
@@ -150,6 +158,7 @@ export default function Integrations({ addToast }: Props) {
     },
     {
       key: "revenuecat",
+      category: "analytics",
       name: "RevenueCat",
       description: appName
         ? `Connect RevenueCat for ${appName} to see its subscription and revenue data next to your ASO data. RevenueCat keys are per-app, so connect each app separately.`
@@ -168,6 +177,7 @@ export default function Integrations({ addToast }: Props) {
     },
     {
       key: "posthog",
+      category: "analytics",
       name: "PostHog",
       description:
         "Connect your PostHog project to see product analytics like funnels, retention and events next to your ASO data.",
@@ -194,19 +204,33 @@ export default function Integrations({ addToast }: Props) {
       ) : (
         <>
           <h1 className={pageTitle}>Integrations</h1>
-          <p className={`text-[13px] ${textSecondary} mt-1 mb-5 max-w-xl`}>
+          <p className={`text-[13px] ${textSecondary} mt-1 mb-6 max-w-xl`}>
             Connect the tools you already use with Marteso.
           </p>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {integrations.map((integration) => (
-              <IntegrationCard
-                key={integration.key}
-                integration={integration}
-                onOpen={() => navigate(`/integrations/${integration.key}`)}
-              />
-            ))}
-          </div>
+          {INTEGRATION_SECTIONS.map((section) => {
+            const items = integrations.filter((i) =>
+              section.key === "active" ? i.connected : !i.connected && i.category === section.key,
+            );
+
+            if (items.length === 0) return null;
+
+            return (
+              <section key={section.key} className="mb-8">
+                <h2 className={`text-[17px] font-semibold ${textPrimary}`}>{section.title}</h2>
+                <p className={`text-[13px] ${textSecondary} mt-0.5 mb-3`}>{section.description}</p>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {items.map((integration) => (
+                    <IntegrationCard
+                      key={integration.key}
+                      integration={integration}
+                      onOpen={() => navigate(`/integrations/${integration.key}`)}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </>
       )}
 
