@@ -2,9 +2,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
   fetchAppPriceEqualizations,
-  getAppPriceSchedule,
+  getAppPriceOverview,
   listAppPricePoints,
-  setAppPrice,
+  setAppPrices,
 } from "../../../services/asc-app-prices";
 import {
   couldNotResolveAscAppId,
@@ -22,21 +22,18 @@ export function registerAscAppPriceTools(server: McpServer, userId: string) {
     "list_app_price_points",
     {
       description:
-        "List available price points (tier catalog) for the app itself (not a subscription or IAP). " +
+        "List the price points (tier catalog) of one territory for the app itself (not a subscription or IAP). " +
         "Each price point has an ID, customer price, proceeds, territory, and currency. " +
-        "Use these IDs when calling set_app_price. Filter by territory to limit results.",
+        "Use these IDs when calling set_app_price.",
       inputSchema: {
         bundleId: z
           .string()
           .optional()
           .describe("App bundle ID (e.g. 'com.example.myapp'). Uses the user's default app if omitted."),
-        territory: z
-          .string()
-          .optional()
-          .describe("Optional territory code (e.g. 'USA', 'DEU') to filter price points."),
+        territory: z.string().describe("3-letter territory code, e.g. 'USA' or 'DEU'."),
       },
     },
-    async ({ bundleId, territory }: { bundleId?: string; territory?: string }) => {
+    async ({ bundleId, territory }: { bundleId?: string; territory: string }) => {
       const { settings, resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
 
       if (!hasAscCredentials(settings)) return textResult(mcpToolMessages.appStoreConnectCredentialsNotConfigured);
@@ -59,8 +56,9 @@ export function registerAscAppPriceTools(server: McpServer, userId: string) {
     "get_app_price",
     {
       description:
-        "Get the app's current price schedule: the base territory, its manually set price(s), and the " +
-        "total number of territories with an Apple-equalized automatic price derived from it.",
+        "Get the app's current price in every territory: the base territory, and per territory the " +
+        "currency, customer price, proceeds, price point ID and whether it is a manual price or " +
+        "Apple-equalized from the base price.",
       inputSchema: {
         bundleId: z
           .string()
@@ -79,11 +77,11 @@ export function registerAscAppPriceTools(server: McpServer, userId: string) {
 
         if (!app) return textResult(couldNotResolveAscAppId(resolvedBundleId));
 
-        const schedule = await getAppPriceSchedule(asc, app.id);
+        const overview = await getAppPriceOverview(asc, app.id);
 
-        if (!schedule) return textResult("Not configured — this app has no price schedule at all yet.");
+        if (!overview) return textResult("Not configured: this app has no price set yet. Use set_app_price.");
 
-        return textResult(JSON.stringify(schedule, null, 2));
+        return textResult(JSON.stringify(overview, null, 2));
       } catch (err: any) {
         return textResult(`ASC error: ${formatAscError(err)}`);
       }
@@ -122,10 +120,11 @@ export function registerAscAppPriceTools(server: McpServer, userId: string) {
     "set_app_price",
     {
       description:
-        "Set the app's price. Apple equalizes this to every other territory automatically — you don't " +
-        "need to set a price per territory. Pass pricePointId 10000 (free tier, customerPrice '0.0') to " +
-        "make the app free. Use preview_app_price_equalization first to see the resulting prices " +
-        "elsewhere before applying.",
+        "Set the app's price. The price for the base territory is required; Apple equalizes it to every " +
+        "other territory automatically. Optionally pass manualPrices to override the price in specific " +
+        "territories. This replaces the whole price schedule: earlier overrides that are not passed again " +
+        "go back to the equalized price. Use the free price point (customerPrice '0.0') of the base " +
+        "territory to make the app free. Use preview_app_price_equalization first to see the resulting prices.",
       inputSchema: {
         bundleId: z
           .string()
@@ -136,16 +135,27 @@ export function registerAscAppPriceTools(server: McpServer, userId: string) {
           .string()
           .optional()
           .describe("3-letter territory code the price point belongs to. Defaults to 'USA'."),
+        manualPrices: z
+          .array(
+            z.object({
+              territory: z.string().describe("3-letter territory code."),
+              pricePointId: z.string().describe("Price point ID from list_app_price_points for that territory."),
+            }),
+          )
+          .optional()
+          .describe("Optional per-territory overrides, in addition to the base territory price."),
       },
     },
     async ({
       bundleId,
       pricePointId,
       baseTerritory,
+      manualPrices,
     }: {
       bundleId?: string;
       pricePointId: string;
       baseTerritory?: string;
+      manualPrices?: Array<{ territory: string; pricePointId: string }>;
     }) => {
       const { settings, resolvedBundleId } = await getSettingsWithBundleId(userId, bundleId);
 
@@ -157,7 +167,9 @@ export function registerAscAppPriceTools(server: McpServer, userId: string) {
 
         if (!app) return textResult(couldNotResolveAscAppId(resolvedBundleId));
 
-        const result = await setAppPrice(asc, app.id, pricePointId, baseTerritory);
+        const base = (baseTerritory ?? "USA").toUpperCase();
+        const overrides = (manualPrices ?? []).filter((p) => p.territory.toUpperCase() !== base);
+        const result = await setAppPrices(asc, app.id, base, [{ territory: base, pricePointId }, ...overrides]);
 
         return textResult(JSON.stringify(result, null, 2));
       } catch (err: any) {
