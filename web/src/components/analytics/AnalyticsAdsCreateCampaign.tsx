@@ -17,6 +17,7 @@ import Field from "../settings/Field";
 import { NegativeKeywordDraftEditor, type NegativeDraft } from "./AppleAdsNegativeKeywords";
 import AppleAdsTargetingEditor from "./AppleAdsTargetingEditor";
 import { emptyTargetingDraft, targetingDraftToInput, type TargetingDraft } from "../../utils/appleAdsTargeting";
+import { SmartDateInput } from "../SmartDateInput";
 
 interface Props {
   defaultCurrency: string;
@@ -232,12 +233,7 @@ export default function AnalyticsAdsCreateCampaign({ defaultCurrency, onClose, o
               />
             </Field>
             <Field label="Start date" hint="Optional — defaults to today.">
-              <input
-                type="date"
-                className={inputCls}
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
+              <SmartDateInput value={startDate} onChange={setStartDate} preferFuture clearable className="w-full" />
             </Field>
             <Field label="Daily budget">
               <input

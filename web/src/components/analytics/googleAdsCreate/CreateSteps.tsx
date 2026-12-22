@@ -13,6 +13,7 @@ import {
   type GoogleAdsBiddingStrategy,
 } from "../GoogleAdsCampaignAdvancedFields";
 import { newKeyword, type CampaignDraft } from "./useCampaignDraft";
+import { SmartDateInput } from "../../SmartDateInput";
 
 const stepTitle = `text-[15px] font-semibold ${textPrimary}`;
 const stepSub = `text-[13px] ${textMuted} mt-0.5`;
@@ -51,20 +52,10 @@ export function BasicsStep({ draft }: { draft: CampaignDraft }) {
           />
         </Field>
         <Field label="Start date" hint="Optional — defaults to today.">
-          <input
-            type="date"
-            className={inputCls}
-            value={draft.startDate}
-            onChange={(e) => draft.setStartDate(e.target.value)}
-          />
+          <SmartDateInput value={draft.startDate} onChange={draft.setStartDate} preferFuture clearable className="w-full" />
         </Field>
         <Field label="End date" hint="Optional.">
-          <input
-            type="date"
-            className={inputCls}
-            value={draft.endDate}
-            onChange={(e) => draft.setEndDate(e.target.value)}
-          />
+          <SmartDateInput value={draft.endDate} onChange={draft.setEndDate} preferFuture clearable className="w-full" />
         </Field>
       </div>
       <label className="flex items-start gap-2.5 cursor-pointer select-none mt-4 rounded-xl border border-[#eef0f3] dark:border-[#2a2f3d] px-4 py-3">

@@ -48,6 +48,7 @@ import { StatusDot } from "../StatusDot";
 import { STAT_HEADERS, StatCells } from "./AppleAdsStatCells";
 import { CountryStatsTable } from "./AppleAdsCountryTable";
 import { NegativeKeywordManager } from "./AppleAdsNegativeKeywords";
+import { SmartDateRangeInput } from "../SmartDateInput";
 
 
 const DETAIL_TABS = [
@@ -328,21 +329,14 @@ export default function AnalyticsAdsCampaignDetail({ addToast }: Props) {
           ))}
         </div>
         {range === "custom" && (
-          <div className="flex items-center gap-1.5">
-            <input
-              type="date"
-              value={customStart}
-              onChange={(e) => setCustomStart(e.target.value)}
-              className={`h-8 px-2.5 text-[12px] border ${borderDefault} rounded-xl ${textPrimary} bg-white dark:bg-[#1c2028] focus:outline-none focus:border-[#c4c9d4] dark:focus:border-[#595DD2]`}
-            />
-            <span className={`${textMuted} text-[12px]`}>–</span>
-            <input
-              type="date"
-              value={customEnd}
-              onChange={(e) => setCustomEnd(e.target.value)}
-              className={`h-8 px-2.5 text-[12px] border ${borderDefault} rounded-xl ${textPrimary} bg-white dark:bg-[#1c2028] focus:outline-none focus:border-[#c4c9d4] dark:focus:border-[#595DD2]`}
-            />
-          </div>
+          <SmartDateRangeInput
+            start={customStart}
+            end={customEnd}
+            onChange={(nextStart, nextEnd) => {
+              setCustomStart(nextStart);
+              setCustomEnd(nextEnd);
+            }}
+          />
         )}
         <div className="ml-auto flex items-center gap-2">
           <button onClick={() => setShowSettings(true)} className={btnPrimary} title="Campaign settings">

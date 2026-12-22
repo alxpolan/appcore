@@ -7,6 +7,7 @@ import { useDarkMode } from "../../hooks/useDarkMode";
 import { borderDefault, btnPrimSm, btnSecSm, inputCls, textMuted, textPrimary, textSecondary } from "../../styles";
 import { countryName, fmtShortDate } from "../../utils/formatters";
 import type { OptimizationLogEntry, OptimizationLogLane, OptimizationLogLaneConfig, OptimizationLogTrialCount } from "../../types";
+import { SmartDateInput } from "../SmartDateInput";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LABEL_COL_WIDTH = 150;
@@ -723,11 +724,10 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
             spellCheck={false}
             className={`${inputCls} h-8 !py-1 text-[12px] w-48`}
           />
-          <input
-            type="date"
+          <SmartDateInput
             value={editor.startDate}
-            onChange={(e) => setEditor({ ...editor, startDate: e.target.value })}
-            className={`${inputCls} h-8 !py-1 text-[12px] w-auto`}
+            onChange={(startDate) => setEditor({ ...editor, startDate })}
+            className="w-[150px]"
           />
           <input
             type="time"
@@ -737,12 +737,12 @@ export default function OptimizationLogTimeline({ bundleId, entries, onEntriesCh
             className={`${inputCls} h-8 !py-1 text-[12px] w-auto`}
           />
           <span className={`text-[12px] ${textMuted}`}>–</span>
-          <input
-            type="date"
+          <SmartDateInput
             value={editor.endDate}
-            onChange={(e) => setEditor({ ...editor, endDate: e.target.value })}
+            onChange={(endDate) => setEditor({ ...editor, endDate })}
             placeholder="laufend"
-            className={`${inputCls} h-8 !py-1 text-[12px] w-auto`}
+            clearable
+            className="w-[150px]"
           />
           <input
             type="time"

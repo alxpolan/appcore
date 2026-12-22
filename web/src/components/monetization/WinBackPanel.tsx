@@ -13,6 +13,7 @@ import {
   textSecondary,
 } from "../../styles";
 import type { SubscriptionWinBackOffer } from "../../types";
+import { SmartDateInput } from "../SmartDateInput";
 
 interface WinBackPanelProps {
   subscriptionId: string;
@@ -437,21 +438,11 @@ export default function WinBackPanel({ subscriptionId, addToast }: WinBackPanelP
             </div>
             <div className="flex flex-col gap-1">
               <label className={`text-[11px] ${textSecondary} font-medium`}>Start date</label>
-              <input
-                className={inputCls}
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
+              <SmartDateInput value={startDate} onChange={setStartDate} preferFuture className="w-full" />
             </div>
             <div className="flex flex-col gap-1">
               <label className={`text-[11px] ${textSecondary} font-medium`}>End date (optional)</label>
-              <input
-                className={inputCls}
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-              />
+              <SmartDateInput value={endDate} onChange={setEndDate} preferFuture clearable className="w-full" />
             </div>
             <div className="flex flex-col gap-1">
               <label className={`text-[11px] ${textSecondary} font-medium`}>Priority</label>

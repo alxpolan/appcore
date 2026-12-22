@@ -15,6 +15,7 @@ import type {
   PaywallTimingAnalysis,
   ProductEngagementResponse,
 } from "../../types";
+import { SmartDateRangeInput } from "../SmartDateInput";
 
 const UNKNOWN_FILTER_VALUE = "__unknown";
 
@@ -276,21 +277,14 @@ export default function InAppOptimization({ addToast }: Props) {
           ))}
         </div>
         {range === "custom" && (
-          <div className="flex items-center gap-1.5">
-            <input
-              type="date"
-              value={customStart}
-              onChange={(e) => setCustomStart(e.target.value)}
-              className={`${inputCls} h-8 !py-1 text-[12px] w-auto`}
-            />
-            <span className={`text-[12px] ${textMuted}`}>–</span>
-            <input
-              type="date"
-              value={customEnd}
-              onChange={(e) => setCustomEnd(e.target.value)}
-              className={`${inputCls} h-8 !py-1 text-[12px] w-auto`}
-            />
-          </div>
+          <SmartDateRangeInput
+            start={customStart}
+            end={customEnd}
+            onChange={(nextStart, nextEnd) => {
+              setCustomStart(nextStart);
+              setCustomEnd(nextEnd);
+            }}
+          />
         )}
       </div>
 

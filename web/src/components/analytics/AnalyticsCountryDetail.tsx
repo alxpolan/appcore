@@ -10,6 +10,7 @@ import { TD, borderDefault, pageTitle, textMuted, textPrimary, textSecondary } f
 import DemoModeFrame from "../DemoModeFrame";
 import AscConnectCard from "../AscConnectCard";
 import { generateDemoDownloads, generateDemoReviews } from "../../utils/demoAnalyticsData";
+import { SmartDateRangeInput } from "../SmartDateInput";
 
 function StatTile({
   label,
@@ -437,21 +438,14 @@ export default function AnalyticsCountryDetail({ addToast }: Props) {
           ))}
         </div>
         {range === "custom" && (
-          <div className="flex items-center gap-1.5">
-            <input
-              type="date"
-              value={customStart}
-              onChange={(e) => setCustomStart(e.target.value)}
-              className={`h-8 px-2.5 text-[12px] border ${borderDefault} rounded-xl ${textPrimary} bg-white dark:bg-[#1c2028] focus:outline-none`}
-            />
-            <span className="text-[#9ca3af] text-[12px]">–</span>
-            <input
-              type="date"
-              value={customEnd}
-              onChange={(e) => setCustomEnd(e.target.value)}
-              className={`h-8 px-2.5 text-[12px] border ${borderDefault} rounded-xl ${textPrimary} bg-white dark:bg-[#1c2028] focus:outline-none`}
-            />
-          </div>
+          <SmartDateRangeInput
+            start={customStart}
+            end={customEnd}
+            onChange={(nextStart, nextEnd) => {
+              setCustomStart(nextStart);
+              setCustomEnd(nextEnd);
+            }}
+          />
         )}
       </div>
 
