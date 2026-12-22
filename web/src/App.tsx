@@ -1775,6 +1775,7 @@ export default function App() {
               <Route path="/game-center/challenges" element={<GameCenterChallenges addToast={addToast} />} />
               <Route path="/logs" element={<Navigate to="/builds" replace />} />
               <Route path="/integrations" element={<Integrations addToast={addToast} />} />
+              <Route path="/integrations/:integrationKey" element={<Integrations addToast={addToast} />} />
               <Route path="/app-settings" element={<AppSettings addToast={addToast} />} />
               <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
               <Route

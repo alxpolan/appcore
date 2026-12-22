@@ -82,7 +82,7 @@ export default function GoogleAdsCampaignMapping({ addToast }: { addToast: Toast
   };
 
   return (
-    <div className={`${cardCls} mt-4 !p-0 overflow-hidden`}>
+    <div className={`${cardCls} !p-0 overflow-hidden`}>
       <div className="px-5 py-4 border-b border-[#f3f4f6] dark:border-[#2a2f3d]">
         <div className={`text-[15px] font-semibold ${textPrimary}`}>Google Ads campaigns</div>
         <div className={`text-[12px] ${textMuted} mt-0.5 max-w-3xl`}>

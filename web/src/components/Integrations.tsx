@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { BarChart2, Megaphone, DollarSign, CheckCircle2 } from "lucide-react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { BarChart2, Megaphone, DollarSign } from "lucide-react";
 import { useApi, apiPost, getActiveBundleId } from "../hooks/useApi";
-import { borderDefault, btnPrimary, cardCls, inputCls, pageTitle, textMuted, textPrimary, textSecondary } from "../styles";
-import { fmtRelativeDateTime } from "../utils/formatters";
-import type { AppleAdsOrgsResponse, AppleAdsStatus, DashboardData, GoogleAdsStatus, PostHogStatus, RevenueCatStatus } from "../types";
+import { pageTitle, textSecondary } from "../styles";
+import type { AppleAdsStatus, DashboardData, GoogleAdsStatus, PostHogStatus, RevenueCatStatus } from "../types";
+import AppleAdsCampaignGroups from "./integrations/AppleAdsCampaignGroups";
+import { IntegrationCard, IntegrationDetail, type Integration } from "./integrations/IntegrationViews";
 import AppleAdsConnectModal from "./integrations/AppleAdsConnectModal";
 import GoogleAdsConnectModal from "./integrations/GoogleAdsConnectModal";
 import GoogleAdsCampaignMapping from "./integrations/GoogleAdsCampaignMapping";
@@ -17,14 +18,14 @@ interface Props {
 
 export default function Integrations({ addToast }: Props) {
   const { data: appleAds, refetch: refetchAppleAds } = useApi<AppleAdsStatus>("/apple-ads/status", [], true);
-  const { data: appleAdsOrgs } = useApi<AppleAdsOrgsResponse>("/apple-ads/orgs", [appleAds?.connected], true);
   const [showAppleAdsModal, setShowAppleAdsModal] = useState(false);
   const [disconnectingAppleAds, setDisconnectingAppleAds] = useState(false);
-  const [mappingAppId, setMappingAppId] = useState<string | null>(null);
   const { data: googleAds, refetch: refetchGoogleAds } = useApi<GoogleAdsStatus>("/google-ads/status", [], true);
   const [showGoogleAdsModal, setShowGoogleAdsModal] = useState(false);
   const [disconnectingGoogleAds, setDisconnectingGoogleAds] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
+  const { integrationKey } = useParams();
+  const navigate = useNavigate();
 
   useEffect(() => {
     const result = searchParams.get("googleAds");
@@ -71,22 +72,6 @@ export default function Integrations({ addToast }: Props) {
     }
   };
 
-  const handleAppOrgChange = async (appId: string, appName: string, orgId: string) => {
-    setMappingAppId(appId);
-    try {
-      await apiPost("/apple-ads/app-org", { appId, orgId: orgId === "" ? null : orgId });
-      addToast(
-        orgId === "" ? `Campaign group removed for ${appName}` : `Campaign group saved for ${appName}`,
-        "success",
-      );
-      refetchAppleAds();
-    } catch (err: any) {
-      addToast(err.message ?? "Failed to save campaign group", "error");
-    } finally {
-      setMappingAppId(null);
-    }
-  };
-
   const handleDisconnectGoogleAds = async () => {
     if (!confirm("Disconnect Google Ads?")) return;
     setDisconnectingGoogleAds(true);
@@ -129,140 +114,57 @@ export default function Integrations({ addToast }: Props) {
     }
   };
 
-  const integrations = [
+  const integrations: Integration[] = [
     {
       key: "apple-ads",
       name: "Apple Search Ads",
-      description:
-        "Connect Apple Search Ads to see campaign spend and performance next to your ASO data.",
+      description: "Connect Apple Search Ads to see campaign spend and performance next to your ASO data.",
       icon: Megaphone,
       iconBg: "bg-[#000000]",
       iconColor: "text-white",
-      render: () =>
-        appleAds?.connected ? (
-          <div>
-            <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-900/40">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              <div className="flex-1 min-w-0">
-                <div className="text-[12px] font-medium text-emerald-800 dark:text-emerald-400 truncate">
-                  Connected
-                </div>
-                <div className={`text-[11px] ${textMuted} mt-0.5`}>
-                  Connected {appleAds.connectedAt ? fmtRelativeDateTime(appleAds.connectedAt) : ""}
-                </div>
-                <button
-                  onClick={handleDisconnectAppleAds}
-                  disabled={disconnectingAppleAds}
-                  className="mt-1.5 text-[12px] font-medium text-[#595DD2] hover:underline disabled:opacity-60"
-                >
-                  {disconnectingAppleAds ? "Disconnecting…" : "Disconnect"}
-                </button>
-              </div>
-            </div>
-            <div className={`mt-3 mb-1.5 text-[12px] font-semibold ${textPrimary}`}>Campaign group per app</div>
-            {(appleAds.apps ?? []).length === 0 ? (
-              <div className={`text-[12px] ${textMuted}`}>Add an app first to map a campaign group.</div>
-            ) : (
-              <div className="space-y-2">
-                {(appleAds.apps ?? []).map((app) => (
-                  <div key={app.id} className="flex items-center gap-2 min-w-0">
-                    <span className={`text-[12px] ${textSecondary} truncate flex-1`} title={app.name}>
-                      {app.name}
-                    </span>
-                    <select
-                      className={`${inputCls} !w-auto max-w-[55%] text-[12px] shrink-0`}
-                      value={app.orgId ?? ""}
-                      disabled={mappingAppId === app.id || !appleAdsOrgs}
-                      onChange={(e) => handleAppOrgChange(app.id, app.name, e.target.value)}
-                    >
-                      <option value="">No group</option>
-                      {(appleAdsOrgs?.orgs ?? []).map((o) => (
-                        <option key={o.orgId} value={o.orgId}>
-                          {o.orgName} ({o.orgId})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : (
-          <button onClick={() => setShowAppleAdsModal(true)} className={btnPrimary}>
-            Connect
-          </button>
-        ),
+      connected: !!appleAds?.connected,
+      loading: !appleAds,
+      connectedAt: appleAds?.connectedAt ?? null,
+      detail: null,
+      connect: () => setShowAppleAdsModal(true),
+      disconnect: handleDisconnectAppleAds,
+      disconnecting: disconnectingAppleAds,
+      settings: () =>
+        appleAds ? <AppleAdsCampaignGroups status={appleAds} onChanged={refetchAppleAds} addToast={addToast} /> : null,
     },
     {
       key: "google-ads",
       name: "Google Ads",
-      description:
-        "Connect Google Ads to see campaign spend and performance for your Search ads next to your ASO data.",
+      description: "Connect Google Ads to see campaign spend and performance for your Search ads next to your ASO data.",
       icon: Megaphone,
       iconBg: "bg-[#4285F4]",
       iconColor: "text-white",
-      render: () =>
-        googleAds?.connected ? (
-          <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-900/40">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-0">
-              <div className="text-[12px] font-medium text-emerald-800 dark:text-emerald-400 truncate">
-                {googleAds.customerId ? `Customer ${googleAds.customerId}` : "Connected"}
-              </div>
-              <div className={`text-[11px] ${textMuted} mt-0.5`}>
-                Connected {googleAds.connectedAt ? fmtRelativeDateTime(googleAds.connectedAt) : ""}
-              </div>
-              <button
-                onClick={handleDisconnectGoogleAds}
-                disabled={disconnectingGoogleAds}
-                className="mt-1.5 text-[12px] font-medium text-[#595DD2] hover:underline disabled:opacity-60"
-              >
-                {disconnectingGoogleAds ? "Disconnecting…" : "Disconnect"}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button onClick={() => setShowGoogleAdsModal(true)} className={btnPrimary}>
-            Connect
-          </button>
-        ),
+      connected: !!googleAds?.connected,
+      loading: !googleAds,
+      connectedAt: googleAds?.connectedAt ?? null,
+      detail: googleAds?.customerId ? `Customer ${googleAds.customerId}` : null,
+      connect: () => setShowGoogleAdsModal(true),
+      disconnect: handleDisconnectGoogleAds,
+      disconnecting: disconnectingGoogleAds,
+      settings: () => <GoogleAdsCampaignMapping addToast={addToast} />,
     },
     {
       key: "revenuecat",
       name: "RevenueCat",
       description: appName
-        ? `Connect RevenueCat for ${appName} to see its subscription and revenue data next to your ASO data. RevenueCat keys are per-app — connect each app separately.`
+        ? `Connect RevenueCat for ${appName} to see its subscription and revenue data next to your ASO data. RevenueCat keys are per-app, so connect each app separately.`
         : "Select an app above to connect RevenueCat for it. RevenueCat keys are per-app, so each app needs its own connection.",
       icon: DollarSign,
       iconBg: "bg-[#f05146]",
       iconColor: "text-white",
-      render: () =>
-        !bundleId ? (
-          <span className={`text-[12px] ${textMuted}`}>Select an app first</span>
-        ) : revenueCat?.connected ? (
-          <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-900/40">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-0">
-              <div className="text-[12px] font-medium text-emerald-800 dark:text-emerald-400 truncate">
-                {revenueCat.projectName ?? "Connected"}
-              </div>
-              <div className={`text-[11px] ${textMuted} mt-0.5`}>
-                Connected {revenueCat.connectedAt ? fmtRelativeDateTime(revenueCat.connectedAt) : ""}
-              </div>
-              <button
-                onClick={handleDisconnectRevenueCat}
-                disabled={disconnectingRevenueCat}
-                className="mt-1.5 text-[12px] font-medium text-[#595DD2] hover:underline disabled:opacity-60"
-              >
-                {disconnectingRevenueCat ? "Disconnecting…" : "Disconnect"}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button onClick={() => setShowRevenueCatModal(true)} className={btnPrimary}>
-            Connect
-          </button>
-        ),
+      connected: !!bundleId && !!revenueCat?.connected,
+      loading: !!bundleId && !revenueCat,
+      connectedAt: revenueCat?.connectedAt ?? null,
+      detail: revenueCat?.projectName ? `Project ${revenueCat.projectName}${appName ? ` for ${appName}` : ""}` : null,
+      connect: bundleId ? () => setShowRevenueCatModal(true) : null,
+      disconnect: handleDisconnectRevenueCat,
+      disconnecting: disconnectingRevenueCat,
+      settings: null,
     },
     {
       key: "posthog",
@@ -272,57 +174,41 @@ export default function Integrations({ addToast }: Props) {
       icon: BarChart2,
       iconBg: "bg-[#f9bd2b]",
       iconColor: "text-black/80",
-      render: () =>
-        postHog?.connected ? (
-          <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-900/40">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-0">
-              <div className="text-[12px] font-medium text-emerald-800 dark:text-emerald-400 truncate">
-                {postHog.projectName ?? "Connected"}
-              </div>
-              <div className={`text-[11px] ${textMuted} mt-0.5`}>
-                Connected {postHog.connectedAt ? fmtRelativeDateTime(postHog.connectedAt) : ""}
-              </div>
-              <button
-                onClick={handleDisconnectPostHog}
-                disabled={disconnectingPostHog}
-                className="mt-1.5 text-[12px] font-medium text-[#595DD2] hover:underline disabled:opacity-60"
-              >
-                {disconnectingPostHog ? "Disconnecting…" : "Disconnect"}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button onClick={() => setShowPostHogModal(true)} className={btnPrimary}>
-            Connect
-          </button>
-        ),
+      connected: !!postHog?.connected,
+      loading: !postHog,
+      connectedAt: postHog?.connectedAt ?? null,
+      detail: postHog?.projectName ? `Project ${postHog.projectName}` : null,
+      connect: () => setShowPostHogModal(true),
+      disconnect: handleDisconnectPostHog,
+      disconnecting: disconnectingPostHog,
+      settings: null,
     },
   ];
 
+  const selected = integrationKey ? integrations.find((i) => i.key === integrationKey) : undefined;
+
   return (
     <div>
-      <h1 className={pageTitle}>Integrations</h1>
-      <p className={`text-[13px] ${textSecondary} mt-1 mb-5 max-w-xl`}>
-        Connect the tools you already use with Marteso.
-      </p>
+      {selected ? (
+        <IntegrationDetail integration={selected} onBack={() => navigate("/integrations")} />
+      ) : (
+        <>
+          <h1 className={pageTitle}>Integrations</h1>
+          <p className={`text-[13px] ${textSecondary} mt-1 mb-5 max-w-xl`}>
+            Connect the tools you already use with Marteso.
+          </p>
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {integrations.map((integration) => (
-          <div key={integration.key} className={`${cardCls} flex flex-col`}>
-            <div className="flex items-center gap-3 mb-3">
-              <div className={`w-10 h-10 rounded-xl ${integration.iconBg} flex items-center justify-center shrink-0`}>
-                <integration.icon className={`w-5 h-5 ${integration.iconColor}`} />
-              </div>
-              <div className={`text-[15px] font-semibold ${textPrimary}`}>{integration.name}</div>
-            </div>
-            <p className={`text-[13px] ${textSecondary} leading-relaxed flex-1`}>{integration.description}</p>
-            <div className="mt-4">{integration.render()}</div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {integrations.map((integration) => (
+              <IntegrationCard
+                key={integration.key}
+                integration={integration}
+                onOpen={() => navigate(`/integrations/${integration.key}`)}
+              />
+            ))}
           </div>
-        ))}
-      </div>
-
-      {googleAds?.connected && <GoogleAdsCampaignMapping addToast={addToast} />}
+        </>
+      )}
 
       {showAppleAdsModal && (
         <AppleAdsConnectModal
