@@ -10,3 +10,4 @@ import "./asc-privacy";
 import "./asc-session";
 import "./asc-app-creation";
 import "./asc-retention-messages";
+import "./asc-app-pricing";

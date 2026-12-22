@@ -47,6 +47,7 @@ import Screenshots from "./components/Screenshots";
 import Studio from "./components/screenshots/Studio";
 import MonetizationSubscriptions from "./components/monetization/Subscriptions";
 import MonetizationProducts from "./components/monetization/Products";
+import MonetizationAppPricing from "./components/monetization/AppPricing";
 import GameCenterLeaderboards from "./components/gamecenter/Leaderboards";
 import GameCenterAchievements from "./components/gamecenter/Achievements";
 import GameCenterChallenges from "./components/gamecenter/Challenges";
@@ -1248,6 +1249,7 @@ function MonetizationSidebarSection({ navLinkClass }: { navLinkClass: (p: { isAc
   const subLinks = [
     { to: "/monetization/subscriptions", label: "Subscriptions" },
     { to: "/monetization/products", label: "Products" },
+    { to: "/monetization/pricing", label: "Price & Availability" },
   ];
 
   const handleHeaderClick = () => {
@@ -1767,6 +1769,7 @@ export default function App() {
               <Route path="/builds" element={<Builds addToast={addToast} />} />
               <Route path="/monetization/subscriptions" element={<MonetizationSubscriptions addToast={addToast} />} />
               <Route path="/monetization/products" element={<MonetizationProducts addToast={addToast} />} />
+              <Route path="/monetization/pricing" element={<MonetizationAppPricing addToast={addToast} />} />
               <Route path="/game-center/leaderboards" element={<GameCenterLeaderboards addToast={addToast} />} />
               <Route path="/game-center/achievements" element={<GameCenterAchievements addToast={addToast} />} />
               <Route path="/game-center/challenges" element={<GameCenterChallenges addToast={addToast} />} />
