@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { ChevronRight, CircleCheck } from "lucide-react";
 import { borderDefault, btnPrimary, btnSecondary, cardCls, pageTitle, textMuted, textPrimary, textSecondary } from "../../styles";
 import { fmtRelativeDateTime } from "../../utils/formatters";
 
@@ -22,8 +22,8 @@ export interface Integration {
 
 export function ActiveChip() {
   return (
-    <span className="inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400">
-      <ArrowUpRight className="w-3 h-3" />
+    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap bg-emerald-50 text-slate-800 dark:bg-[#203c30] dark:text-white">
+      <CircleCheck className="h-3.5 w-3.5 shrink-0 stroke-[2.7] text-[#10b981] dark:text-[#32e4a5]" aria-hidden="true" />
       Active
     </span>
   );
