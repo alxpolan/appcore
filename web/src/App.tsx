@@ -48,6 +48,9 @@ import Studio from "./components/screenshots/Studio";
 import MonetizationSubscriptions from "./components/monetization/Subscriptions";
 import MonetizationProducts from "./components/monetization/Products";
 import MonetizationAppPricing from "./components/monetization/AppPricing";
+import InAppOptimizationSidebarSection from "./components/sidebar/InAppOptimizationSidebarSection";
+import Customers from "./components/inapp/Customers";
+import CustomerDetail from "./components/inapp/CustomerDetail";
 import GameCenterLeaderboards from "./components/gamecenter/Leaderboards";
 import GameCenterAchievements from "./components/gamecenter/Achievements";
 import GameCenterChallenges from "./components/gamecenter/Challenges";
@@ -83,6 +86,7 @@ import {
   DollarSign,
   Trophy,
   Swords,
+  Target,
   User as UserIcon,
   ArrowLeft,
   CreditCard,
@@ -131,6 +135,7 @@ const settingsLinks: SidebarLink[] = [
 const railLinks: SidebarLink[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/analytics", label: "Analytics", icon: BarChart2 },
+  { to: "/in-app-optimization", label: "In-App Optimization", icon: Target },
   { to: "/apple-ads", label: "Ads", icon: Megaphone },
   { to: "/keywords", label: "Keywords", icon: Search },
   { to: "/competitors", label: "Competitors", icon: Users },
@@ -782,7 +787,6 @@ function AnalyticsSidebarSection({ navLinkClass }: { navLinkClass: (p: { isActiv
     { to: "/analytics/countries", label: "Countries" },
     { to: "/analytics/reviews", label: "Reviews" },
     { to: "/analytics/financial", label: "Financial" },
-    { to: "/analytics/in-app-optimization", label: "In-App Optimization" },
   ];
 
   const handleHeaderClick = () => {
@@ -1677,6 +1681,7 @@ export default function App() {
                     </NavLink>
                   ))}
                   <AnalyticsSidebarSection navLinkClass={navLinkClass} />
+                  <InAppOptimizationSidebarSection navLinkClass={navLinkClass} />
                   <AdsSidebarSection navLinkClass={navLinkClass} />
                   {sidebarLinks
                     .slice(1)
@@ -1745,10 +1750,10 @@ export default function App() {
               <Route path="/analytics/countries/:country" element={<AnalyticsCountryDetail addToast={addToast} />} />
               <Route path="/analytics/reviews" element={<AnalyticsReviews addToast={addToast} />} />
               <Route path="/analytics/financial" element={<AnalyticsFinancial addToast={addToast} />} />
-              <Route
-                path="/analytics/in-app-optimization"
-                element={<InAppOptimization addToast={addToast} />}
-              />
+              <Route path="/in-app-optimization" element={<InAppOptimization addToast={addToast} />} />
+              <Route path="/in-app-optimization/customers" element={<Customers addToast={addToast} />} />
+              <Route path="/in-app-optimization/customers/:customerId" element={<CustomerDetail addToast={addToast} />} />
+              <Route path="/analytics/in-app-optimization" element={<Navigate to="/in-app-optimization" replace />} />
               <Route path="/apple-ads" element={<AnalyticsAds addToast={addToast} />} />
               <Route path="/apple-ads/:campaignId" element={<AnalyticsAdsCampaignDetail addToast={addToast} />} />
         <Route
