@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { randomUUID } from "node:crypto";
+import { createTemporaryApp } from "../../services/temporary-apps";
 import { prisma } from "../../config";
 import { appAccess, isTeamAdminRole } from "../auth";
 import { ensureAccentColor } from "../../services/utils/icon-accent";
@@ -16,16 +16,7 @@ appsRouter.post("/temporary", async (req, res) => {
       return;
     }
 
-    const app = await prisma.app.create({
-      data: {
-        bundleId: `com.marteso.temp.${randomUUID()}`,
-        name,
-        isOwnApp: true,
-        isTemporary: true,
-        country: "us",
-        teamId: req.user!.teamId ?? null,
-      },
-    });
+    const app = await createTemporaryApp(name, req.user!.teamId ?? null);
 
     res.json({ ok: true, app: { id: app.id, name: app.name, bundleId: app.bundleId } });
   } catch (err) {

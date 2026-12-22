@@ -4,6 +4,7 @@ import { prisma, logger } from "../../../config";
 import { normalizeLanguage } from "../../../services/app-store-markets";
 import { FREE_KEYWORDS_PER_APP, isTeamPro } from "../../../services/pro-grants";
 import { KeywordTracker } from "../../../services/keyword-tracker";
+import { createTemporaryApp } from "../../../services/temporary-apps";
 import {
   appNotFoundWithListApps,
   getMcpAllowedAppIds,
@@ -58,6 +59,7 @@ export function registerAppCatalogTools(server: McpServer, userId: string) {
                 bundleId: a.bundleId,
                 name: a.name,
                 displayName: a.displayName,
+                isTemporary: a.isTemporary,
                 country: a.country,
                 title: a.currentTitle,
                 subtitle: a.currentSubtitle,
@@ -311,6 +313,32 @@ export function registerAppCatalogTools(server: McpServer, userId: string) {
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
+    },
+  );
+
+  registerMutatingTool(
+    server,
+    userId,
+    "create_temporary_app",
+    {
+      description:
+        "Create a temporary app in Marteso for keyword research before the app exists on the App Store. " +
+        "It gets a generated bundle ID (com.marteso.temp.<uuid>) that works with add_keyword, get_keywords and " +
+        "the other keyword tools. It is not created on App Store Connect; use create_app for that.",
+      inputSchema: {
+        name: z.string().trim().min(1).describe("Working name of the planned app, e.g. 'Habit Tracker'."),
+      },
+    },
+    async ({ name }: { name: string }) => {
+      const teamId = await getMcpUserTeamId(userId);
+
+      if (!teamId) {
+        return textResult("You are not a member of any team, so no app can be created.");
+      }
+
+      const app = await createTemporaryApp(name, teamId);
+
+      return jsonResult({ ok: true, app: { name: app.name, bundleId: app.bundleId, isTemporary: true } });
     },
   );
 
