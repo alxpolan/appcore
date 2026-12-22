@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { prisma, logger } from "../../config";
-import { requireAuth, requireTeamAdmin, loadTeamSettings, bundleAccess } from "../auth";
+import { requireAuth, requireTeamAdmin, loadTeamSettings, bundleAccess, memberAllowedApp, verifyAppOwnership } from "../auth";
 import { decryptNullable, encrypt } from "../../config/encryption";
-import { listPostHogProjects, normalizePostHogHost } from "../../services/posthog";
+import { listPostHogProjects, normalizePostHogHost, queryPostHogHogQL } from "../../services/posthog";
 import { computeMilestoneCompletions, type MilestoneDefinition, type MilestoneVariant } from "../../services/posthog-milestones";
 import { DEFAULT_BUCKET_BOUNDARIES_SECONDS, MATURITY_DAYS } from "../../services/paywall-timing";
 import { runPaywallTimingRawReport, runPaywallTimingReport } from "../../services/paywall-timing-report";
@@ -24,6 +24,90 @@ postHogRouter.get("/status", loadTeamSettings, async (req, res) => {
     projectName: s?.posthogProjectName ?? null,
     connectedAt: s?.posthogConnectedAt?.toISOString() ?? null,
   });
+});
+
+const APP_NAME_LOOKBACK_DAYS = 90;
+
+postHogRouter.get("/app-names", loadTeamSettings, async (req, res) => {
+  const s = req.teamSettings;
+
+  if (!s?.posthogConnectedAt || !s.posthogHost || !s.posthogApiKey || !s.posthogProjectId) {
+    res.status(400).json({ error: "PostHog is not connected" });
+
+    return;
+  }
+
+  const apiKey = decryptNullable(s.posthogApiKey);
+
+  if (!apiKey) {
+    res.status(400).json({ error: "PostHog API key unavailable" });
+
+    return;
+  }
+
+  try {
+    const apps = await prisma.app.findMany({
+      where: { teamId: req.user!.teamId, isOwnApp: true },
+      select: { id: true, name: true, displayName: true, postHogAppName: true },
+      orderBy: { name: "asc" },
+    });
+    const visible =
+      req.user!.role === "ADMIN"
+        ? apps
+        : (
+            await Promise.all(
+              apps.map(async (app) => ({
+                app,
+                allowed: await memberAllowedApp(req.user!.userId, req.user!.teamId, app.id),
+              })),
+            )
+          )
+            .filter(({ allowed }) => allowed)
+            .map(({ app }) => app);
+    const { results } = await queryPostHogHogQL(
+      s.posthogHost,
+      apiKey,
+      s.posthogProjectId,
+      `SELECT properties.$app_name AS app_name, count() AS events FROM events WHERE timestamp > now() - INTERVAL ${APP_NAME_LOOKBACK_DAYS} DAY AND properties.$app_name IS NOT NULL GROUP BY app_name ORDER BY events DESC LIMIT 100`,
+      {},
+    );
+    const appNames = results.map((row) => {
+      const [name, events] = row;
+
+      if (typeof name !== "string" || typeof events !== "number") {
+        throw new Error("PostHog returned an unexpected app name row");
+      }
+
+      return { name, events };
+    });
+
+    res.json({ apps: visible, appNames, lookbackDays: APP_NAME_LOOKBACK_DAYS });
+  } catch (err) {
+    logger.error("[posthog] app names failed", { err: String((err as Error)?.message ?? err) });
+    res.status(500).json({ error: "Failed to load PostHog app names" });
+  }
+});
+
+postHogRouter.post("/app-name", async (req, res) => {
+  if (!(await requireTeamAdmin(req, res))) return;
+
+  const { appId, appName } = req.body as { appId?: string; appName?: string | null };
+
+  if (!appId) {
+    res.status(400).json({ error: "appId is required" });
+
+    return;
+  }
+
+  const app = await verifyAppOwnership(req, res, appId);
+
+  if (!app) return;
+
+  const postHogAppName = typeof appName === "string" && appName.trim() !== "" ? appName.trim() : null;
+
+  await prisma.app.update({ where: { id: app.id }, data: { postHogAppName } });
+
+  res.json({ ok: true, appId: app.id, postHogAppName });
 });
 
 postHogRouter.post("/connect", async (req, res) => {
@@ -414,6 +498,7 @@ postHogRouter.get("/engagement", loadTeamSettings, bundleAccess("query", "bundle
       distinctIds,
       milestoneDefs,
       variantDefs,
+      app.postHogAppName,
     );
 
     res.json({

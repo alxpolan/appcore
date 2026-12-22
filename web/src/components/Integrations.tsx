@@ -4,6 +4,7 @@ import { useApi, apiPost, getActiveBundleId } from "../hooks/useApi";
 import { pageTitle, textPrimary, textSecondary } from "../styles";
 import type { AppleAdsStatus, DashboardData, GoogleAdsStatus, PostHogStatus, RevenueCatStatus } from "../types";
 import AppleAdsCampaignGroups from "./integrations/AppleAdsCampaignGroups";
+import PostHogAppNames from "./integrations/PostHogAppNames";
 import { IntegrationCard, IntegrationDetail, type Integration } from "./integrations/IntegrationViews";
 import AppleAdsConnectModal from "./integrations/AppleAdsConnectModal";
 import GoogleAdsConnectModal from "./integrations/GoogleAdsConnectModal";
@@ -178,7 +179,7 @@ export default function Integrations({ addToast }: Props) {
       connect: () => setShowPostHogModal(true),
       disconnect: handleDisconnectPostHog,
       disconnecting: disconnectingPostHog,
-      settings: null,
+      settings: () => <PostHogAppNames addToast={addToast} />,
     },
   ];
 
