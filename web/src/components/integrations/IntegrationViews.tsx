@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { CircleCheck } from "lucide-react";
 import { borderDefault, btnPrimary, btnSecondary, cardCls, pageTitle, textMuted, textPrimary, textSecondary } from "../../styles";
 import { fmtRelativeDateTime } from "../../utils/formatters";
@@ -8,9 +8,6 @@ export interface Integration {
   category: "ads" | "analytics";
   name: string;
   description: string;
-  icon: ComponentType<{ className?: string }>;
-  iconBg: string;
-  iconColor: string;
   connected: boolean;
   loading: boolean;
   connectedAt: string | null;
@@ -30,12 +27,34 @@ export function ActiveChip() {
   );
 }
 
+const APPLE_LOGO_PATH =
+  "M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701";
+
+const LOGO_FILES: Record<string, { src: string; className: string }> = {
+  "google-ads": { src: "/integration-logos/google-ads.svg", className: "w-[55%] h-[55%]" },
+  posthog: { src: "/integration-logos/posthog.svg", className: "w-[70%]" },
+};
+
 function IntegrationIcon({ integration, size }: { integration: Integration; size: "sm" | "lg" }) {
   const box = size === "lg" ? "w-11 h-11" : "w-10 h-10";
 
+  if (integration.key === "revenuecat") {
+    return <img src="/integration-logos/revenuecat.svg" alt="RevenueCat" className={`${box} rounded-xl shrink-0`} />;
+  }
+
+  const file = LOGO_FILES[integration.key];
+
   return (
-    <div className={`${box} rounded-xl ${integration.iconBg} flex items-center justify-center shrink-0`}>
-      <integration.icon className={`w-5 h-5 ${integration.iconColor}`} />
+    <div
+      className={`${box} rounded-xl bg-white border border-[#eef0f3] dark:border-[#2a2f3d] flex items-center justify-center shrink-0`}
+    >
+      {file ? (
+        <img src={file.src} alt={integration.name} className={file.className} />
+      ) : (
+        <svg viewBox="0 0 24 24" className="w-[50%] h-[50%] fill-black" role="img" aria-label={integration.name}>
+          <path d={APPLE_LOGO_PATH} />
+        </svg>
+      )}
     </div>
   );
 }

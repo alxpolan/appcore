@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { BarChart2, Megaphone, DollarSign } from "lucide-react";
 import { useApi, apiPost, getActiveBundleId } from "../hooks/useApi";
 import { pageTitle, textPrimary, textSecondary } from "../styles";
 import type { AppleAdsStatus, DashboardData, GoogleAdsStatus, PostHogStatus, RevenueCatStatus } from "../types";
@@ -126,9 +125,6 @@ export default function Integrations({ addToast }: Props) {
       category: "ads",
       name: "Apple Search Ads",
       description: "Connect Apple Search Ads to see campaign spend and performance next to your ASO data.",
-      icon: Megaphone,
-      iconBg: "bg-[#000000]",
-      iconColor: "text-white",
       connected: !!appleAds?.connected,
       loading: !appleAds,
       connectedAt: appleAds?.connectedAt ?? null,
@@ -144,9 +140,6 @@ export default function Integrations({ addToast }: Props) {
       category: "ads",
       name: "Google Ads",
       description: "Connect Google Ads to see campaign spend and performance for your Search ads next to your ASO data.",
-      icon: Megaphone,
-      iconBg: "bg-[#4285F4]",
-      iconColor: "text-white",
       connected: !!googleAds?.connected,
       loading: !googleAds,
       connectedAt: googleAds?.connectedAt ?? null,
@@ -163,9 +156,6 @@ export default function Integrations({ addToast }: Props) {
       description: appName
         ? `Connect RevenueCat for ${appName} to see its subscription and revenue data next to your ASO data. RevenueCat keys are per-app, so connect each app separately.`
         : "Select an app above to connect RevenueCat for it. RevenueCat keys are per-app, so each app needs its own connection.",
-      icon: DollarSign,
-      iconBg: "bg-[#f05146]",
-      iconColor: "text-white",
       connected: !!bundleId && !!revenueCat?.connected,
       loading: !!bundleId && !revenueCat,
       connectedAt: revenueCat?.connectedAt ?? null,
@@ -181,9 +171,6 @@ export default function Integrations({ addToast }: Props) {
       name: "PostHog",
       description:
         "Connect your PostHog project to see product analytics like funnels, retention and events next to your ASO data.",
-      icon: BarChart2,
-      iconBg: "bg-[#f9bd2b]",
-      iconColor: "text-black/80",
       connected: !!postHog?.connected,
       loading: !postHog,
       connectedAt: postHog?.connectedAt ?? null,
