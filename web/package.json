@@ -12,6 +12,7 @@
     "@posthog/react": "^1.10.1",
     "@simplewebauthn/browser": "^13.3.0",
     "@tailwindcss/vite": "^4.1.18",
+    "chrono-node": "^2.10.3",
     "d3-geo": "^3.1.2",
     "i18n-iso-countries": "^7.14.0",
     "lucide-react": "^1.8.0",
