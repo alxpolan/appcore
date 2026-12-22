@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { RefreshCw } from "lucide-react";
+import { Copy, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { apiGet } from "../../hooks/useApi";
 import { TD, TH, btnSecSm, btnSecondary, cardCls, inputCls, pageTitle, textMuted, textPrimary, textSecondary } from "../../styles";
 import { fmtMoney, fmtRelativeDateTime } from "../../utils/formatters";
@@ -45,6 +45,51 @@ function countryFlag(country: string | null) {
   return <img src={src} alt={country} title={country} className="w-4 h-3 rounded-[2px] object-cover" />;
 }
 
+const ANONYMOUS_PREFIX = "$RCAnonymousID:";
+
+function shortenId(id: string): string {
+  if (id.length <= 12) return id;
+
+  return `${id.slice(0, 4)}••••${id.slice(-4)}`;
+}
+
+function CustomerIdCell({
+  customer,
+  revealed,
+  onCopy,
+}: {
+  customer: CustomerRow;
+  revealed: boolean;
+  onCopy: (id: string) => void;
+}) {
+  const anonymous = customer.customerId.startsWith(ANONYMOUS_PREFIX);
+  const rawId = anonymous ? customer.customerId.slice(ANONYMOUS_PREFIX.length) : customer.customerId;
+
+  return (
+    <span className="flex items-center gap-2 min-w-0">
+      <span className="w-5 shrink-0 flex justify-center">{countryFlag(customer.country)}</span>
+      {anonymous && (
+        <span className="px-1.5 py-0.5 rounded-md text-[11px] font-semibold tracking-wide bg-slate-100 text-slate-500 dark:bg-[#2a2f3d] dark:text-[#a6aec0] shrink-0">
+          ANONYMOUS
+        </span>
+      )}
+      <span className="font-mono text-[13px] text-[#595DD2] dark:text-[#8298ff] truncate" title={customer.customerId}>
+        {revealed ? rawId : shortenId(rawId)}
+      </span>
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          onCopy(customer.customerId);
+        }}
+        title="Copy app user ID"
+        className={`opacity-0 group-hover:opacity-100 transition-opacity ${textMuted} hover:text-[#595DD2] shrink-0`}
+      >
+        <Copy className="w-3.5 h-3.5" />
+      </button>
+    </span>
+  );
+}
+
 export default function Customers({ addToast }: Props) {
   const navigate = useNavigate();
   const [data, setData] = useState<CustomersResponse | null>(null);
@@ -53,6 +98,14 @@ export default function Customers({ addToast }: Props) {
   const [appliedSearch, setAppliedSearch] = useState("");
   const [lifecycle, setLifecycle] = useState<CustomerLifecycle | null>(null);
   const [page, setPage] = useState(0);
+  const [revealIds, setRevealIds] = useState(false);
+
+  const copyId = (id: string) => {
+    navigator.clipboard
+      .writeText(id)
+      .then(() => addToast("App user ID copied", "success"))
+      .catch(() => addToast("Could not copy the app user ID", "error"));
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -166,9 +219,19 @@ export default function Customers({ addToast }: Props) {
             <table className="w-full">
               <thead>
                 <tr className="bg-[#f3f4f6] dark:bg-[#1c2028]">
-                  <th className={TH}>Customer</th>
+                  <th className={TH}>
+                    <span className="flex items-center gap-2">
+                      <button
+                        onClick={() => setRevealIds((v) => !v)}
+                        title={revealIds ? "Shorten IDs" : "Show full IDs"}
+                        className="hover:text-[#595DD2] transition-colors"
+                      >
+                        {revealIds ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                      App User ID
+                    </span>
+                  </th>
                   <th className={TH}>Status</th>
-                  <th className={TH}>Country</th>
                   <th className={TH}>Platform</th>
                   <th className={TH}>First seen</th>
                   <th className={TH}>Last purchase</th>
@@ -180,19 +243,13 @@ export default function Customers({ addToast }: Props) {
                   <tr
                     key={c.customerId}
                     onClick={() => navigate(`/in-app-optimization/customers/${encodeURIComponent(c.customerId)}`)}
-                    className="cursor-pointer hover:bg-[#fafbfc] dark:hover:bg-[#252b38] transition-colors"
+                    className="group cursor-pointer hover:bg-[#fafbfc] dark:hover:bg-[#252b38] transition-colors"
                   >
-                    <td className={`${TD} font-mono text-[12px] ${textPrimary} max-w-[280px] truncate`} title={c.customerId}>
-                      {c.customerId}
+                    <td className={`${TD} max-w-[360px]`}>
+                      <CustomerIdCell customer={c} revealed={revealIds} onCopy={copyId} />
                     </td>
                     <td className={TD}>
                       <LifecycleBadge lifecycle={c.lifecycle} />
-                    </td>
-                    <td className={TD}>
-                      <span className="flex items-center gap-1.5">
-                        {countryFlag(c.country)}
-                        <span className={textSecondary}>{c.country ?? "—"}</span>
-                      </span>
                     </td>
                     <td className={`${TD} ${textSecondary}`}>
                       {c.platform ?? "—"}
@@ -211,7 +268,7 @@ export default function Customers({ addToast }: Props) {
                 ))}
                 {data.customers.length === 0 && (
                   <tr>
-                    <td colSpan={7} className={`${TD} text-center ${textMuted} py-10`}>
+                    <td colSpan={6} className={`${TD} text-center ${textMuted} py-10`}>
                       No customers match.
                     </td>
                   </tr>
