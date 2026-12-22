@@ -39,6 +39,7 @@ import AppleAdsNegativesModal, { type NegativesModalTarget } from "./AppleAdsNeg
 import { fmtMoney, fmtNumber, fmtPct } from "../../utils/formatters";
 import { type RangeKey, RANGE_OPTIONS, rangeLabel, rangeToParams } from "../../utils/analyticsRange";
 import AppleAdsCampaignChart from "./AppleAdsCampaignChart";
+import AppleAdsRoiChart from "./AppleAdsRoiChart";
 import AppleAdsProfitCalculator from "./AppleAdsProfitCalculator";
 import AppleAdsCampaignHistory from "./AppleAdsCampaignHistory";
 import AppleAdsMilestoneRows from "./AppleAdsMilestoneRows";
@@ -475,6 +476,16 @@ export default function AnalyticsAdsCampaignDetail({ addToast }: Props) {
             revenueError={!!revenueError}
             campaignId={campaignId}
             landerLogMarkers={landerLogMarkers}
+          />
+
+          <AppleAdsRoiChart
+            spendDays={dailySpend?.days}
+            startDate={dailySpend?.startDate}
+            endDate={dailySpend?.endDate}
+            revenue={campaignRevenue}
+            currency={currency}
+            loading={spendLoading || revenueLoading}
+            revenueError={!!revenueError}
           />
 
           <AppleAdsProfitCalculator
