@@ -26,6 +26,7 @@ import { googleAdsRouter, googleAdsOAuthCallbackRouter } from "./api/google-ads"
 import { activityRouter } from "./api/activity";
 import { revenueCatRouter } from "./api/revenuecat";
 import { postHogRouter } from "./api/posthog";
+import { customersRouter } from "./api/customers";
 import "./api/paywall-timing-analyses";
 import "./api/optimization-log";
 import { screenshotLocalCaptureRouter } from "./api/screenshot-local-capture";
@@ -127,6 +128,7 @@ app.use("/api/google-ads", googleAdsOAuthCallbackRouter);
 app.use("/api/google-ads", requireAuth, demoGuard, loadTeamRole, googleAdsRouter);
 app.use("/api/revenuecat", requireAuth, demoGuard, loadTeamRole, revenueCatRouter);
 app.use("/api/posthog", requireAuth, demoGuard, loadTeamRole, postHogRouter);
+app.use("/api/customers", requireAuth, demoGuard, loadTeamRole, customersRouter);
 app.use("/api/mcp", mcpRouter);
 app.use("/api/push", requireAuth, demoGuard, loadTeamRole, pushRouter);
 app.use("/api/autonomous", requireAuth, demoGuard, loadTeamRole, requireWriteRole, autonomousRouter);
